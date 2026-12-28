@@ -183,11 +183,11 @@ export function OnboardingUpload({
                   {dict.onboarding.previewEyebrow}
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
-                    <Ltr>{dict.onboarding.previewTitle}</Ltr>
-                  </span>
-                  <Ltr className="font-mono text-xs text-[var(--text-secondary)] tabular-nums">
-                    2013
+                  <Ltr className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
+                    {dict.onboarding.previewTitle}
+                    <span className="ml-2 font-mono text-xs font-normal text-[var(--text-secondary)] tabular-nums">
+                      2013
+                    </span>
                   </Ltr>
                   <span className="rounded border border-[#5B9A68]/35 bg-[#5B9A68]/12 px-2 py-0.5 text-[11px] font-medium text-[#3f754a] dark:text-[#7db989]">
                     {dict.onboarding.previewVerdict}

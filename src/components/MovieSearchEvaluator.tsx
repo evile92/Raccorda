@@ -246,14 +246,14 @@ export function MovieSearchEvaluator({
 
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                            <span className="truncate text-sm font-medium text-[var(--text-primary)]">
-                              <Ltr>{item.title}</Ltr>
-                            </span>
-                            {item.releaseYear && (
-                              <Ltr className="font-mono text-xs text-[var(--text-secondary)] tabular-nums">
-                                ({formatYear(item.releaseYear)})
-                              </Ltr>
-                            )}
+                            <Ltr className="max-w-full truncate text-sm font-medium text-[var(--text-primary)]">
+                              {item.title}
+                              {item.releaseYear && (
+                                <span className="ml-1.5 font-mono text-xs font-normal text-[var(--text-secondary)] tabular-nums">
+                                  ({formatYear(item.releaseYear)})
+                                </span>
+                              )}
+                            </Ltr>
                           </div>
 
                           <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">

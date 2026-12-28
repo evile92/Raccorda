@@ -216,12 +216,14 @@ export function VerdictCard({
 
             <div className="space-y-2">
               <h2 className="text-2xl font-bold leading-tight tracking-tight text-[var(--text-primary)] sm:text-3xl">
-                <Ltr>{movie.title}</Ltr>
-                {movie.releaseYear && (
-                  <Ltr className="ms-2.5 align-baseline font-mono text-lg font-normal text-[var(--text-secondary)] tabular-nums">
-                    {formatYear(movie.releaseYear)}
-                  </Ltr>
-                )}
+                <Ltr>
+                  {movie.title}
+                  {movie.releaseYear && (
+                    <span className="ml-2.5 align-baseline font-mono text-lg font-normal text-[var(--text-secondary)] tabular-nums">
+                      {formatYear(movie.releaseYear)}
+                    </span>
+                  )}
+                </Ltr>
               </h2>
 
               <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-xs text-[var(--text-secondary)]">
