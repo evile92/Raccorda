@@ -66,6 +66,14 @@ export function MovieSearchEvaluator({
   const [searchError, setSearchError] = useState<string | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const shouldSearchRef = useRef(false);
+  const apiErrorsRef = useRef(dict.apiErrors);
+  const onApiErrorRef = useRef(onApiError);
+
+  useEffect(() => {
+    apiErrorsRef.current = dict.apiErrors;
+    onApiErrorRef.current = onApiError;
+  }, [dict.apiErrors, onApiError]);
 
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
@@ -81,6 +89,11 @@ export function MovieSearchEvaluator({
   }, []);
 
   useEffect(() => {
+    if (!shouldSearchRef.current) {
+      setIsSearching(false);
+      return;
+    }
+
     const trimmed = query.trim();
     if (trimmed.length < 2) {
       setResults([]);
@@ -105,18 +118,20 @@ export function MovieSearchEvaluator({
         };
         if (!res.ok) {
           const code = data.error ?? "TMDB_ERROR";
-          setSearchError(dict.apiErrors[code]);
+          setSearchError(apiErrorsRef.current[code]);
           setResults([]);
           if (code === "MISSING_TMDB_KEY") {
-            onApiError({ error: code, message: data.message ?? "" });
+            onApiErrorRef.current({ error: code, message: data.message ?? "" });
           }
           return;
         }
         setResults(Array.isArray(data.results) ? data.results : []);
-        setIsOpen(true);
+        if (shouldSearchRef.current) {
+          setIsOpen(true);
+        }
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") return;
-        setSearchError(dict.apiErrors.TMDB_ERROR);
+        setSearchError(apiErrorsRef.current.TMDB_ERROR);
       } finally {
         setIsSearching(false);
       }
@@ -126,7 +141,7 @@ export function MovieSearchEvaluator({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [dict.apiErrors, onApiError, query]);
+  }, [query]);
 
   const handlePick = (item: TmdbSearchResult) => {
     const match = lookupMovieInLibrary(
@@ -135,6 +150,7 @@ export function MovieSearchEvaluator({
       item.originalTitle,
       item.releaseYear
     );
+    shouldSearchRef.current = false;
     setQuery(item.title);
     setIsOpen(false);
     onSelectMovie(item, match);
@@ -162,6 +178,7 @@ export function MovieSearchEvaluator({
             type="text"
             value={query}
             onChange={(e) => {
+              shouldSearchRef.current = true;
               setQuery(e.target.value);
               setIsOpen(true);
             }}
@@ -182,6 +199,7 @@ export function MovieSearchEvaluator({
             <button
               type="button"
               onClick={() => {
+                shouldSearchRef.current = false;
                 setQuery("");
                 setResults([]);
                 setSearchError(null);
