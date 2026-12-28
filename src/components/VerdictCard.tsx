@@ -160,7 +160,7 @@ export function VerdictCard({
   return (
     <article className="flex flex-col gap-5">
       {/* Cinematic Backdrop Hero with 21:9 Banner & Ticket-Stub Divider */}
-      <div className="relative overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--bg-surface)]">
+      <div className="relative overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] shadow-sm dark:shadow-[0_14px_40px_-20px_rgba(0,0,0,0.7)]">
         {/* 21:9 Widescreen Cinema Banner */}
         <div className="relative h-28 w-full overflow-hidden sm:h-36 md:h-44">
           {movie.backdropPath ? (
@@ -174,7 +174,7 @@ export function VerdictCard({
                 priority
               />
               <div
-                className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/15 via-[#FDFBF7]/35 to-[#FDFBF7] dark:via-[#151513]/45 dark:to-[#151513]"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/20 via-[#FDFBF7]/30 to-[#FDFBF7] dark:from-black/25 dark:via-[#151513]/45 dark:to-[#151513]"
                 aria-hidden="true"
               />
             </>
@@ -395,7 +395,7 @@ export function VerdictCard({
 
       {/* Why It Matches vs Potential Dealbreakers */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <section className="space-y-3 rounded-lg border border-[var(--border)] border-s-2 border-s-[#5B9A68] bg-[#5B9A68]/[0.05] p-5">
+        <section className="space-y-3 rounded-lg border border-[#5B9A68]/30 bg-gradient-to-b from-[#5B9A68]/[0.06] via-[#5B9A68]/[0.03] to-[var(--bg-surface)] p-5 dark:border-[#5B9A68]/35 dark:from-[#5B9A68]/[0.11] dark:via-[#5B9A68]/[0.055] dark:to-[#151513]">
           <div className="flex items-center gap-2 text-sm font-semibold text-[#3f754a] dark:text-[#7db989]">
             <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.7} />
             <h3>{dict.verdict.whyItMatches}</h3>
@@ -413,7 +413,7 @@ export function VerdictCard({
           </ul>
         </section>
 
-        <section className="space-y-3 rounded-lg border border-[var(--border)] border-s-2 border-s-[#B84A46] bg-[#B84A46]/[0.05] p-5">
+        <section className="space-y-3 rounded-lg border border-[#B84A46]/30 bg-gradient-to-b from-[#B84A46]/[0.06] via-[#B84A46]/[0.03] to-[var(--bg-surface)] p-5 dark:border-[#B84A46]/35 dark:from-[#B84A46]/[0.11] dark:via-[#B84A46]/[0.055] dark:to-[#151513]">
           <div className="flex items-center gap-2 text-sm font-semibold text-[#913330] dark:text-[#de827f]">
             <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.7} />
             <h3>{dict.verdict.potentialDealbreakers}</h3>
@@ -439,7 +439,7 @@ export function VerdictCard({
       </div>
 
       {/* Compared to Your History */}
-      <section className="space-y-3.5 rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] p-5">
+      <section className="space-y-3.5 rounded-lg border border-[var(--border)] bg-gradient-to-b from-[var(--bg-surface)] to-[var(--bg-canvas)]/60 p-5 dark:from-[#171715] dark:to-[#121210]">
         <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
           <History
             className="h-4 w-4 shrink-0 text-[var(--accent)]"
@@ -461,7 +461,7 @@ export function VerdictCard({
               return (
                 <div
                   key={`${comp.title}-${idx}`}
-                  className="flex flex-col justify-between gap-2.5 rounded-md border border-[var(--border)] bg-[var(--bg-canvas)]/70 p-4"
+                  className="flex flex-col justify-between gap-2.5 rounded-md border border-[var(--border)] bg-[var(--bg-surface)]/85 p-4 dark:bg-[#1B1A17]/80"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <span className="min-w-0 flex-1 text-start text-sm font-semibold leading-snug text-[var(--text-primary)]">
@@ -499,7 +499,7 @@ export function VerdictCard({
 
       {/* Best Mood Editorial Callout */}
       {evaluation.bestMoodToWatch && (
-        <div className="flex items-start gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-5 py-4 text-sm leading-relaxed text-[var(--text-secondary)]">
+        <div className="flex items-start gap-3 rounded-lg border border-[#C9973E]/25 bg-gradient-to-l from-[#C9973E]/[0.055] via-[var(--bg-surface)] to-[var(--bg-surface)] px-5 py-4 text-sm leading-relaxed text-[var(--text-secondary)] dark:border-[#C9973E]/30 dark:from-[#C9973E]/[0.09] dark:via-[#161513] dark:to-[#151513]">
           <Compass
             className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)]"
             strokeWidth={1.6}

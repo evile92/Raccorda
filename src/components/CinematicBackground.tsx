@@ -21,7 +21,7 @@ function CinematicBackgroundComponent({
       aria-hidden="true"
     >
       {/* Layer 1: Top Ambient Projector Glow + Optional Dynamic TMDB Backdrop Bleed */}
-      <div className="backdrop-fade-mask absolute inset-x-0 top-0 h-[580px] overflow-hidden">
+      <div className="backdrop-fade-mask absolute inset-x-0 top-0 h-[640px] overflow-hidden">
         {/* Breathing cinema projector beam */}
         <div
           className={`projector-glow-light projector-breathe absolute inset-0 transition-opacity duration-700 ease-out motion-reduce:transition-none dark:hidden ${
@@ -36,7 +36,7 @@ function CinematicBackgroundComponent({
 
         {/* Dynamic atmospheric movie backdrop bleed */}
         {hasBackdrop && (
-          <div className="absolute inset-0 scale-110 opacity-[0.22] blur-[44px] saturate-125 transition-opacity duration-700 ease-out motion-reduce:transition-none dark:opacity-[0.28]">
+          <div className="absolute inset-0 scale-110 opacity-[0.25] blur-[48px] saturate-[1.3] transition-opacity duration-700 ease-out motion-reduce:transition-none dark:opacity-[0.34]">
             <Image
               key={activeBackdropPath}
               src={`${TMDB_AMBIENT_BACKDROP}${activeBackdropPath}`}
