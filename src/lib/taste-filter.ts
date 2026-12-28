@@ -582,19 +582,33 @@ export function selectRelevantAnchors(
   movie: TmdbMovieDetails
 ): AnchorFilm[] {
   const favorites = index.anchorFilms.filter((f) => f.source === "favorite");
-  const rewatches = index.anchorFilms.filter((f) => f.source === "rewatch").slice(0, 10);
-  const highs = index.anchorFilms
-    .filter((f) => f.source === "high" || f.source === "liked")
-    .slice(0, 22);
-  const lows = index.anchorFilms
-    .filter((f) => f.source === "low")
-    .slice(0, 22);
+  const rewatches = index.anchorFilms
+    .filter((f) => f.source === "rewatch")
+    .slice(0, 10);
+  const allHighs = index.anchorFilms.filter(
+    (f) => f.source === "high" || f.source === "liked"
+  );
+  const allLows = index.anchorFilms.filter((f) => f.source === "low");
+  const highs = sampleEvenly(allHighs, 20);
+  const lows = sampleEvenly(allLows, 20);
   const mids = index.anchorFilms
     .filter((f) => f.source === "mid")
     .slice(0, 8);
   const watchedOnly = index.anchorFilms
     .filter((f) => f.source === "watched")
     .slice(0, 12);
+
+  // Boost high/low anchors from a similar era (releaseYear ± 10)
+  const eraMatches = movie.releaseYear
+    ? sampleEvenly(
+        [...allHighs, ...allLows].filter(
+          (f) =>
+            f.year !== null &&
+            Math.abs(f.year - (movie.releaseYear as number)) <= 10
+        ),
+        8
+      )
+    : [];
 
   // Boost any film whose title appears in the movie overview/title (e.g., sequels/franchises)
   const searchCorpus = `${normalizeTitle(movie.title)} ${normalizeTitle(movie.originalTitle)}`;
@@ -608,6 +622,7 @@ export function selectRelevantAnchors(
   return dedupeByKey([
     ...franchiseMatches.slice(0, 8),
     ...favorites,
+    ...eraMatches,
     ...rewatches,
     ...highs,
     ...lows,

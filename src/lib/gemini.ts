@@ -202,7 +202,7 @@ function safeParseJson(rawText: string | undefined): Record<string, unknown> {
 
 function languageDirective(lang: Lang): string {
   if (lang === "ar") {
-    return "Write ALL prose fields in sharp, natural Modern Standard Arabic (العربية الفصحى الواضحة بدون حشو أو مبالغة). Keep original English movie titles, directors, and years intact in Latin script so they remain exact. Use ONLY Western Arabic numerals (0-9), never Eastern Arabic digits (٠١٢٣).";
+    return "Write ALL prose fields in sharp, natural editorial Arabic film-criticism style (العربية الفصحى النقدية الواضحة والسلسة بدون حشو أو مبالغة). AVOID literal English-to-Arabic calques such as 'احتراق بطيء' (use 'إيقاع متمهّل' or 'بناء هادئ'), 'رهانات عالية' (use 'صراع مصيري' or 'توتر عالٍ'), or 'دفع سردي' (use 'مردود درامي' or 'خاتمة مُقنعة'). Keep original English movie titles, directors, and years intact in Latin script so they remain exact. Use ONLY Western Arabic numerals (0-9), never Eastern Arabic digits (٠١٢٣).";
   }
   return "Write ALL prose fields in crisp, direct, objective English. Avoid marketing clichés or flattery.";
 }
@@ -247,6 +247,7 @@ export async function generateTasteProfile(
     "You are an objective, analytical film critic and taste profiler.",
     "Analyze the user's film signal data strictly from evidence (ratings, favorites, rewatches, likes, thumbs up/down, and review excerpts).",
     "Do NOT flatter the user or use generic praise like 'eclectic taste' or 'passionate cinephile' unless concretely justified.",
+    "Produce concrete, falsifiable patterns—not vague statements that could apply to anyone. Explicitly contrast what separates the viewer's 4.5-5.0 favorites/high-rated films from their 0.5-2.0 dislikes and 2.5-3.5 baseline.",
     "Infer dealbreakers strictly from low-rated films (0.5-2.0), thumbsDown items, and critical reviews. If the user has fewer than 5 low-rated/thumbsDown films and no negative reviews, explicitly state low confidence for dealbreakers.",
     "For signatureFilms, choose 5 to 8 real anchor movies from the provided payload ONLY (mix of high and low anchors when available).",
     sourceContextDirective,
@@ -344,10 +345,16 @@ export async function evaluateMovieCompatibility(
     "CRITICAL RULES:",
     "1. NEVER flatter the user or force-justify watching the movie just because it is famous, critically acclaimed, or popular.",
     "2. Actively search for friction points, tonal clashes, pacing mismatches, indulgence, sentimentality, or genre tropes that align with the user's dealbreakers and lowest-rated movies.",
-    "3. If the movie is a poor match for this specific viewer, score it honestly low (below 45) and explain plainly why they should skip it.",
-    "4. Score calibration: 80-100 = strong_match, 60-79 = worth_watching, 40-59 = mixed_risk, 0-39 = likely_skip.",
-    "5. In historyComparisons, reference ONLY films that actually appear in the provided userAnchors list, preserving their exact userRating.",
-    "6. Keep every bullet concrete, tied to actual movie traits (director, writers, tone, runtime, keywords, themes) vs actual taste evidence.",
+    "3. SCORING RUBRIC (compute mentally before assigning compatibilityScore — DO NOT cluster scores in the safe 65-75 range):",
+    "   - Thematic & emotional alignment with corePreferences and emotionalDrivers: 35%",
+    "   - Pacing, tone, runtime, and narrative structure fit: 30%",
+    "   - Creative sensibility (director, writers, era, regional cinema affinity): 15%",
+    "   - Dealbreaker collision penalty: deduct heavily (up to -40 points) when the movie clearly triggers proven dealbreakers or closely mirrors 0.5-2.0 dislikes (remaining 20% = clean baseline with no major friction).",
+    "4. If the movie is a poor match for this specific viewer, score it honestly low (below 45) and explain plainly why they should skip it.",
+    "5. Strict score-verdict alignment: 80-100 = strong_match, 60-79 = worth_watching, 40-59 = mixed_risk, 0-39 = likely_skip.",
+    "6. ANTI-HALLUCINATION / METADATA-FIRST RULE: If the movie is recent, obscure, or you are not certain about its specifics, rely STRICTLY on the supplied TMDB metadata (overview, keywords, genres, directors, writers, runtimeMinutes, productionCountries, tagline). Do NOT invent plot beats, pacing claims, or ending twists not supported by certainty or the metadata.",
+    "7. In historyComparisons, reference ONLY films that actually appear in the provided userAnchors list, preserving their exact userRating.",
+    "8. Keep every bullet concrete, tied to actual movie traits vs actual taste evidence.",
     binaryAnchorNote,
     languageDirective(lang),
   ]
