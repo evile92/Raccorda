@@ -1,0 +1,70 @@
+import { NextRequest, NextResponse } from "next/server";
+import { evaluateMovieCompatibility, GeminiApiError } from "@/lib/gemini";
+import type {
+  AnchorFilm,
+  ApiErrorResponse,
+  Lang,
+  TasteProfile,
+  TmdbMovieDetails,
+} from "@/types";
+
+interface EvaluateMovieRequestBody {
+  movie?: TmdbMovieDetails;
+  profile?: TasteProfile;
+  anchors?: AnchorFilm[];
+  lang?: Lang;
+}
+
+export async function POST(request: NextRequest) {
+  let body: EvaluateMovieRequestBody;
+  try {
+    body = (await request.json()) as EvaluateMovieRequestBody;
+  } catch {
+    const err: ApiErrorResponse = {
+      error: "BAD_REQUEST",
+      message: "Invalid JSON request body.",
+    };
+    return NextResponse.json(err, { status: 400 });
+  }
+
+  const lang: Lang = body.lang === "ar" ? "ar" : "en";
+  const { movie, profile } = body;
+  const anchors = Array.isArray(body.anchors) ? body.anchors.slice(0, 80) : [];
+
+  if (
+    !movie ||
+    typeof movie.id !== "number" ||
+    typeof movie.title !== "string" ||
+    !profile ||
+    typeof profile.summary !== "string"
+  ) {
+    const err: ApiErrorResponse = {
+      error: "BAD_REQUEST",
+      message: "Missing required movie or taste profile data.",
+    };
+    return NextResponse.json(err, { status: 400 });
+  }
+
+  try {
+    const evaluation = await evaluateMovieCompatibility(
+      movie,
+      profile,
+      anchors,
+      lang
+    );
+    return NextResponse.json({ evaluation });
+  } catch (error) {
+    if (error instanceof GeminiApiError) {
+      const err: ApiErrorResponse = {
+        error: error.code,
+        message: error.message,
+      };
+      return NextResponse.json(err, { status: error.status });
+    }
+    const err: ApiErrorResponse = {
+      error: "INTERNAL_ERROR",
+      message: "Unexpected error while evaluating movie compatibility.",
+    };
+    return NextResponse.json(err, { status: 500 });
+  }
+}

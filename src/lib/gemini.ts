@@ -1,0 +1,462 @@
+import { GoogleGenAI, Type, type Schema } from "@google/genai";
+import type {
+  AnchorFilm,
+  ApiErrorCode,
+  ConfidenceLevel,
+  EvaluationVerdict,
+  HistoryComparison,
+  Lang,
+  MovieEvaluation,
+  SignatureFilm,
+  TasteProfile,
+  TasteSignalPayload,
+  TmdbMovieDetails,
+} from "@/types";
+
+const DEFAULT_MODEL = "gemini-3.1-flash-lite";
+
+export class GeminiApiError extends Error {
+  readonly code: ApiErrorCode;
+  readonly status: number;
+
+  constructor(code: ApiErrorCode, status: number, message: string) {
+    super(message);
+    this.name = "GeminiApiError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
+function getClient(): { ai: GoogleGenAI; model: string } {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    throw new GeminiApiError(
+      "MISSING_GEMINI_KEY",
+      503,
+      "GEMINI_API_KEY is not configured on the server."
+    );
+  }
+  const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
+  return {
+    ai: new GoogleGenAI({ apiKey }),
+    model,
+  };
+}
+
+function mapGeminiError(error: unknown): GeminiApiError {
+  if (error instanceof GeminiApiError) return error;
+  const message =
+    error instanceof Error ? error.message : "Unknown Gemini error";
+  const lower = message.toLowerCase();
+  if (
+    lower.includes("429") ||
+    lower.includes("quota") ||
+    lower.includes("rate limit") ||
+    lower.includes("resource_exhausted")
+  ) {
+    return new GeminiApiError("RATE_LIMITED", 429, "Gemini rate limit reached.");
+  }
+  if (lower.includes("api key") || lower.includes("unauthorized")) {
+    return new GeminiApiError(
+      "MISSING_GEMINI_KEY",
+      503,
+      "Invalid or missing GEMINI_API_KEY."
+    );
+  }
+  return new GeminiApiError("AI_PARSE_ERROR", 502, message);
+}
+
+const tasteProfileSchema: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    summary: { type: Type.STRING },
+    corePreferences: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
+    dealbreakers: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
+    emotionalDrivers: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
+    confidenceLevel: {
+      type: Type.STRING,
+      enum: ["high", "medium", "low"],
+    },
+    confidenceReason: { type: Type.STRING },
+    signatureFilms: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          title: { type: Type.STRING },
+          year: { type: Type.INTEGER, nullable: true },
+          rating: { type: Type.NUMBER, nullable: true },
+          role: { type: Type.STRING, enum: ["high", "low"] },
+          reason: { type: Type.STRING },
+        },
+        required: ["title", "role", "reason"],
+      },
+    },
+  },
+  required: [
+    "summary",
+    "corePreferences",
+    "dealbreakers",
+    "emotionalDrivers",
+    "confidenceLevel",
+    "confidenceReason",
+    "signatureFilms",
+  ],
+};
+
+const movieEvaluationSchema: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    compatibilityScore: { type: Type.INTEGER },
+    verdict: {
+      type: Type.STRING,
+      enum: ["strong_match", "worth_watching", "mixed_risk", "likely_skip"],
+    },
+    headline: { type: Type.STRING },
+    whyItMatches: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
+    potentialDealbreakers: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
+    historyComparisons: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          title: { type: Type.STRING },
+          year: { type: Type.INTEGER, nullable: true },
+          userRating: { type: Type.NUMBER, nullable: true },
+          comparison: { type: Type.STRING },
+        },
+        required: ["title", "comparison"],
+      },
+    },
+    bestMoodToWatch: { type: Type.STRING },
+  },
+  required: [
+    "compatibilityScore",
+    "verdict",
+    "headline",
+    "whyItMatches",
+    "potentialDealbreakers",
+    "historyComparisons",
+    "bestMoodToWatch",
+  ],
+};
+
+function isStringArray(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) && value.every((item) => typeof item === "string")
+  );
+}
+
+function cleanStringList(value: unknown, max: number): string[] {
+  if (!isStringArray(value)) return [];
+  return value
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0)
+    .slice(0, max);
+}
+
+function safeParseJson(rawText: string | undefined): Record<string, unknown> {
+  if (!rawText || !rawText.trim()) {
+    throw new GeminiApiError(
+      "AI_PARSE_ERROR",
+      502,
+      "Empty response from Gemini."
+    );
+  }
+  const cleaned = rawText
+    .trim()
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/\s*```$/, "")
+    .trim();
+
+  try {
+    const parsed: unknown = JSON.parse(cleaned);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      throw new Error("Response root is not an object");
+    }
+    return parsed as Record<string, unknown>;
+  } catch {
+    throw new GeminiApiError(
+      "AI_PARSE_ERROR",
+      502,
+      "Gemini returned malformed JSON."
+    );
+  }
+}
+
+function languageDirective(lang: Lang): string {
+  if (lang === "ar") {
+    return "Write ALL prose fields in sharp, natural Modern Standard Arabic (العربية الفصحى الواضحة بدون حشو أو مبالغة). Keep original English movie titles, directors, and years intact in Latin script so they remain exact. Use ONLY Western Arabic numerals (0-9), never Eastern Arabic digits (٠١٢٣).";
+  }
+  return "Write ALL prose fields in crisp, direct, objective English. Avoid marketing clichés or flattery.";
+}
+
+function normalizeConfidence(value: unknown): ConfidenceLevel {
+  if (value === "high" || value === "medium" || value === "low") return value;
+  return "medium";
+}
+
+function normalizeVerdict(
+  rawVerdict: unknown,
+  score: number
+): EvaluationVerdict {
+  if (
+    rawVerdict === "strong_match" ||
+    rawVerdict === "worth_watching" ||
+    rawVerdict === "mixed_risk" ||
+    rawVerdict === "likely_skip"
+  ) {
+    return rawVerdict;
+  }
+  if (score >= 80) return "strong_match";
+  if (score >= 60) return "worth_watching";
+  if (score >= 40) return "mixed_risk";
+  return "likely_skip";
+}
+
+export async function generateTasteProfile(
+  payload: TasteSignalPayload,
+  lang: Lang
+): Promise<TasteProfile> {
+  const { ai, model } = getClient();
+
+  const sourceContextDirective =
+    payload.sourceType === "google_takeout"
+      ? "SOURCE NOTE: This data comes from Google Takeout media history (binary Thumbs Up / Thumbs Down signals only—no 0.5-5.0 star scale, no reviews, and no release years). The watchedSample may also include some TV series or documentaries alongside films. Infer dealbreakers strictly from thumbsDown titles, and calibrate confidenceLevel realistically (typically medium or low when thumbsDown is small)."
+      : payload.sourceType === "imdb"
+        ? "SOURCE NOTE: This data comes from an IMDb CSV export (original 1-10 ratings normalized to 0.5-5.0 scale). Use imdbTopGenres and imdbTopDirectors as supporting evidence alongside rated films."
+        : "";
+
+  const systemInstruction = [
+    "You are an objective, analytical film critic and taste profiler.",
+    "Analyze the user's film signal data strictly from evidence (ratings, favorites, rewatches, likes, thumbs up/down, and review excerpts).",
+    "Do NOT flatter the user or use generic praise like 'eclectic taste' or 'passionate cinephile' unless concretely justified.",
+    "Infer dealbreakers strictly from low-rated films (0.5-2.0), thumbsDown items, and critical reviews. If the user has fewer than 5 low-rated/thumbsDown films and no negative reviews, explicitly state low confidence for dealbreakers.",
+    "For signatureFilms, choose 5 to 8 real anchor movies from the provided payload ONLY (mix of high and low anchors when available).",
+    sourceContextDirective,
+    languageDirective(lang),
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const compactData = JSON.stringify(payload);
+  const prompt = `Build a reusable Cinematic Taste Profile from this filtered Letterboxd data:\n${compactData}\n\nField guidelines:\n- summary: 2-3 sharp sentences defining this viewer's cinematic identity.\n- corePreferences: 4-6 specific patterns (themes, pacing, structure, tone, visual style, eras, directors/regions).\n- dealbreakers: 3-5 specific patterns tied to low ratings/reviews (or clearly state insufficient low-rated evidence).\n- emotionalDrivers: 3-5 concrete qualities they reward most.\n- confidenceLevel: "high" (large rated set + solid low ratings + reviews), "medium" (moderate ratings or sparse reviews), or "low" (very few ratings or almost no low ratings).\n- confidenceReason: 1 short sentence citing the actual sample counts.\n- signatureFilms: 5-8 anchor films strictly from the data above with concise reason.`;
+
+  try {
+    const response = await ai.models.generateContent({
+      model,
+      contents: prompt,
+      config: {
+        systemInstruction,
+        responseMimeType: "application/json",
+        responseSchema: tasteProfileSchema,
+        temperature: 0.35,
+      },
+    });
+
+    const data = safeParseJson(response.text);
+    const rawSig = Array.isArray(data.signatureFilms) ? data.signatureFilms : [];
+    const signatureFilms: SignatureFilm[] = rawSig
+      .map((item): SignatureFilm | null => {
+        if (typeof item !== "object" || item === null) return null;
+        const rec = item as Record<string, unknown>;
+        const title = typeof rec.title === "string" ? rec.title.trim() : "";
+        const reason = typeof rec.reason === "string" ? rec.reason.trim() : "";
+        if (!title || !reason) return null;
+        return {
+          title,
+          year:
+            typeof rec.year === "number" && Number.isFinite(rec.year)
+              ? Math.round(rec.year)
+              : null,
+          rating:
+            typeof rec.rating === "number" && Number.isFinite(rec.rating)
+              ? rec.rating
+              : null,
+          role: rec.role === "low" ? "low" : "high",
+          reason,
+        };
+      })
+      .filter((item): item is SignatureFilm => item !== null)
+      .slice(0, 8);
+
+    const summary =
+      typeof data.summary === "string" ? data.summary.trim() : "";
+    if (!summary) {
+      throw new GeminiApiError(
+        "AI_PARSE_ERROR",
+        502,
+        "Taste profile summary was empty."
+      );
+    }
+
+    return {
+      summary,
+      corePreferences: cleanStringList(data.corePreferences, 8),
+      dealbreakers: cleanStringList(data.dealbreakers, 6),
+      emotionalDrivers: cleanStringList(data.emotionalDrivers, 6),
+      confidenceLevel: normalizeConfidence(data.confidenceLevel),
+      confidenceReason:
+        typeof data.confidenceReason === "string"
+          ? data.confidenceReason.trim()
+          : "",
+      signatureFilms,
+      generatedAt: new Date().toISOString(),
+      lang,
+    };
+  } catch (err) {
+    throw mapGeminiError(err);
+  }
+}
+
+export async function evaluateMovieCompatibility(
+  movie: TmdbMovieDetails,
+  profile: TasteProfile,
+  anchors: AnchorFilm[],
+  lang: Lang
+): Promise<MovieEvaluation> {
+  const { ai, model } = getClient();
+
+  const isBinaryOnlyAnchors =
+    anchors.length > 0 && anchors.every((a) => a.rating === null);
+  const binaryAnchorNote = isBinaryOnlyAnchors
+    ? "NOTE: User history anchors come from binary Thumbs Up / Thumbs Down feedback (no numerical star ratings). Leave userRating as null in historyComparisons and describe whether the user liked or disliked each anchor."
+    : "";
+
+  const systemInstruction = [
+    "You are an anti-sycophancy movie compatibility evaluator.",
+    "CRITICAL RULES:",
+    "1. NEVER flatter the user or force-justify watching the movie just because it is famous, critically acclaimed, or popular.",
+    "2. Actively search for friction points, tonal clashes, pacing mismatches, indulgence, sentimentality, or genre tropes that align with the user's dealbreakers and lowest-rated movies.",
+    "3. If the movie is a poor match for this specific viewer, score it honestly low (below 45) and explain plainly why they should skip it.",
+    "4. Score calibration: 80-100 = strong_match, 60-79 = worth_watching, 40-59 = mixed_risk, 0-39 = likely_skip.",
+    "5. In historyComparisons, reference ONLY films that actually appear in the provided userAnchors list, preserving their exact userRating.",
+    "6. Keep every bullet concrete, tied to actual movie traits (director, writers, tone, runtime, keywords, themes) vs actual taste evidence.",
+    binaryAnchorNote,
+    languageDirective(lang),
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const inputBundle = {
+    movie: {
+      title: movie.title,
+      originalTitle: movie.originalTitle,
+      releaseYear: movie.releaseYear,
+      runtimeMinutes: movie.runtime,
+      genres: movie.genres,
+      directors: movie.directors,
+      writers: movie.writers,
+      topCast: movie.cast.map((c) => c.name),
+      keywords: movie.keywords,
+      spokenLanguages: movie.spokenLanguages,
+      productionCountries: movie.productionCountries,
+      tagline: movie.tagline,
+      overview: movie.overview,
+      tmdbRating: movie.voteAverage,
+      tmdbVotes: movie.voteCount,
+    },
+    tasteProfile: {
+      summary: profile.summary,
+      corePreferences: profile.corePreferences,
+      dealbreakers: profile.dealbreakers,
+      emotionalDrivers: profile.emotionalDrivers,
+      confidenceLevel: profile.confidenceLevel,
+    },
+    userAnchors: anchors,
+  };
+
+  const prompt = `Evaluate whether this specific viewer will genuinely enjoy the target movie. Be skeptical, fair, and brutally honest:\n${JSON.stringify(
+    inputBundle
+  )}\n\nOutput requirements:\n- compatibilityScore: integer 0-100 aligned strictly with verdict.\n- verdict: one of "strong_match", "worth_watching", "mixed_risk", "likely_skip".\n- headline: one sharp, direct verdict sentence.\n- whyItMatches: 2-4 concrete bullet points linking specific movie elements to proven likes.\n- potentialDealbreakers: 2-4 concrete bullet points identifying specific risks, flaws, or mismatches tied to proven dislikes.\n- historyComparisons: 2-4 direct comparisons strictly using titles from userAnchors (include exact title, year, userRating, and why it's relevant).\n- bestMoodToWatch: 1 concise practical note on when/how this film lands best (or why to skip).`;
+
+  try {
+    const response = await ai.models.generateContent({
+      model,
+      contents: prompt,
+      config: {
+        systemInstruction,
+        responseMimeType: "application/json",
+        responseSchema: movieEvaluationSchema,
+        temperature: 0.3,
+      },
+    });
+
+    const data = safeParseJson(response.text);
+    const rawScore =
+      typeof data.compatibilityScore === "number" &&
+      Number.isFinite(data.compatibilityScore)
+        ? Math.round(data.compatibilityScore)
+        : 50;
+    const compatibilityScore = Math.max(0, Math.min(100, rawScore));
+
+    const rawComparisons = Array.isArray(data.historyComparisons)
+      ? data.historyComparisons
+      : [];
+    const historyComparisons: HistoryComparison[] = rawComparisons
+      .map((item): HistoryComparison | null => {
+        if (typeof item !== "object" || item === null) return null;
+        const rec = item as Record<string, unknown>;
+        const title = typeof rec.title === "string" ? rec.title.trim() : "";
+        const comparison =
+          typeof rec.comparison === "string" ? rec.comparison.trim() : "";
+        if (!title || !comparison) return null;
+        return {
+          title,
+          year:
+            typeof rec.year === "number" && Number.isFinite(rec.year)
+              ? Math.round(rec.year)
+              : null,
+          userRating:
+            typeof rec.userRating === "number" &&
+            Number.isFinite(rec.userRating)
+              ? rec.userRating
+              : null,
+          comparison,
+        };
+      })
+      .filter((item): item is HistoryComparison => item !== null)
+      .slice(0, 4);
+
+    const headline =
+      typeof data.headline === "string" ? data.headline.trim() : "";
+    if (!headline) {
+      throw new GeminiApiError(
+        "AI_PARSE_ERROR",
+        502,
+        "Movie evaluation headline was empty."
+      );
+    }
+
+    return {
+      compatibilityScore,
+      verdict: normalizeVerdict(data.verdict, compatibilityScore),
+      headline,
+      whyItMatches: cleanStringList(data.whyItMatches, 4),
+      potentialDealbreakers: cleanStringList(data.potentialDealbreakers, 4),
+      historyComparisons,
+      bestMoodToWatch:
+        typeof data.bestMoodToWatch === "string"
+          ? data.bestMoodToWatch.trim()
+          : "",
+    };
+  } catch (err) {
+    throw mapGeminiError(err);
+  }
+}
