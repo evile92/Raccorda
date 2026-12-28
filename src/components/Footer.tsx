@@ -16,7 +16,7 @@ const CINEHARVEST_URL = "https://cineharvest.streamlit.app";
 
 export function Footer({ dict }: FooterProps) {
   return (
-    <footer className="relative z-10 mt-auto border-t border-[var(--border)] bg-[var(--bg-surface)]/75">
+    <footer className="relative z-10 mt-auto border-t border-[var(--border)]/60 bg-gradient-to-b from-transparent to-[var(--bg-canvas)]/80">
       <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 py-8 sm:px-6 lg:grid-cols-[1fr_1.35fr] lg:items-start">
         {/* Brand & Credit Column */}
         <div className="flex flex-col gap-3.5">
@@ -120,7 +120,7 @@ export function Footer({ dict }: FooterProps) {
       </div>
 
       {/* Bottom Attribution Bar */}
-      <div className="border-t border-[var(--border)]">
+      <div className="border-t border-[var(--border)]/60">
         <div className="mx-auto flex max-w-6xl items-center justify-center px-4 py-3.5 sm:justify-between sm:px-6">
           <Ltr className="text-center text-[11px] text-[var(--text-secondary)] sm:text-start">
             {dict.tmdbAttribution}
