@@ -16,9 +16,9 @@ import type {
 const MAX_FAVORITES = 4;
 const MAX_REWATCHED = 25;
 const MAX_LIKED = 30;
-const MAX_HIGH_RATED = 60;
-const MAX_LOW_RATED = 50;
-const MAX_MID_RATED = 20;
+const MAX_HIGH_RATED = 80;
+const MAX_LOW_RATED = 55;
+const MAX_MID_RATED = 30;
 const MAX_REVIEWS_TOTAL = 30;
 const MAX_REVIEWS_HIGH = 15;
 const MAX_REVIEWS_LOW = 15;
@@ -80,6 +80,51 @@ function sampleEvenly<T>(items: T[], limit: number): T[] {
   for (let i = 0; i < limit; i++) {
     out.push(items[Math.floor(i * step)]);
   }
+  return out;
+}
+
+function sampleBalancedByDecade<T extends { year: number | null }>(
+  items: T[],
+  limit: number
+): T[] {
+  if (items.length <= limit) return items;
+  if (limit <= 0) return [];
+
+  const buckets = new Map<number, T[]>();
+  for (const item of items) {
+    const decade =
+      item.year !== null && Number.isFinite(item.year)
+        ? Math.floor(item.year / 10) * 10
+        : -1;
+    const bucket = buckets.get(decade);
+    if (bucket) {
+      bucket.push(item);
+    } else {
+      buckets.set(decade, [item]);
+    }
+  }
+
+  const sortedKeys = Array.from(buckets.keys()).sort((a, b) => {
+    if (a === -1) return 1;
+    if (b === -1) return -1;
+    return b - a;
+  });
+
+  const out: T[] = [];
+  let round = 0;
+  while (out.length < limit) {
+    let addedInRound = false;
+    for (const key of sortedKeys) {
+      const bucket = buckets.get(key);
+      if (!bucket || round >= bucket.length) continue;
+      out.push(bucket[round]);
+      addedInRound = true;
+      if (out.length >= limit) break;
+    }
+    if (!addedInRound) break;
+    round += 1;
+  }
+
   return out;
 }
 
@@ -296,40 +341,55 @@ export function buildTasteArtifacts(
     }))
   ).slice(0, MAX_LIKED);
 
-  // 4. High-rated films (4.5 - 5.0 stars, cap 60)
-  const highAll = allRatedEntries
+  // 4. High-rated films (4.5 - 5.0 prioritized + 4.0 stars included, balanced by decade)
+  const topHighAll = allRatedEntries
     .filter((entry) => entry.rating >= 4.5)
-    .sort((a, b) => b.rating - a.rating || (b.year ?? 0) - (a.year ?? 0))
+    .sort((a, b) => b.rating - a.rating || a.title.localeCompare(b.title))
     .map((entry): AnchorFilm => ({
       title: entry.title,
       year: entry.year,
       rating: entry.rating,
       source: "high",
     }));
-  const highRated = sampleEvenly(highAll, MAX_HIGH_RATED);
+  const fourStarAll = allRatedEntries
+    .filter((entry) => entry.rating === 4.0)
+    .sort((a, b) => a.title.localeCompare(b.title))
+    .map((entry): AnchorFilm => ({
+      title: entry.title,
+      year: entry.year,
+      rating: entry.rating,
+      source: "high",
+    }));
+  const topSample = sampleBalancedByDecade(topHighAll, 55);
+  const fourStarSample = sampleBalancedByDecade(
+    fourStarAll,
+    MAX_HIGH_RATED - topSample.length
+  );
+  const highRated = [...topSample, ...fourStarSample];
 
-  // 5. Low-rated films (0.5 - 2.0 stars, cap 50)
+  // 5. Low-rated films (0.5 - 2.0 stars, balanced by decade)
   const lowAll = allRatedEntries
     .filter((entry) => entry.rating <= 2.0)
-    .sort((a, b) => a.rating - b.rating || (b.year ?? 0) - (a.year ?? 0))
+    .sort((a, b) => a.rating - b.rating || a.title.localeCompare(b.title))
     .map((entry): AnchorFilm => ({
       title: entry.title,
       year: entry.year,
       rating: entry.rating,
       source: "low",
     }));
-  const lowRated = sampleEvenly(lowAll, MAX_LOW_RATED);
+  const lowRated = sampleBalancedByDecade(lowAll, MAX_LOW_RATED);
 
-  // 6. Mid-rated sample (2.5 - 3.5 stars, cap 20)
+  // 6. Mid-rated sample (2.5 - 3.5 stars, balanced by decade)
   const midAll = allRatedEntries
     .filter((entry) => entry.rating >= 2.5 && entry.rating <= 3.5)
+    .sort((a, b) => a.rating - b.rating || a.title.localeCompare(b.title))
     .map((entry): AnchorFilm => ({
       title: entry.title,
       year: entry.year,
       rating: entry.rating,
       source: "mid",
     }));
-  const midRated = sampleEvenly(midAll, MAX_MID_RATED);
+  const midRated = sampleBalancedByDecade(midAll, MAX_MID_RATED);
 
   // 7. Reviews prioritized by substantial text, split high/low, cap 30
   const substantialReviews = parsed.reviews
@@ -470,7 +530,7 @@ export function buildTasteArtifacts(
       highRatedCount:
         parsed.sourceType === "google_takeout"
           ? thumbsUp.length
-          : highAll.length,
+          : topHighAll.length,
       reviewCount: localStats.reviewCount,
       rewatchCount: localStats.rewatchCount,
       topDecades,
@@ -481,11 +541,11 @@ export function buildTasteArtifacts(
   const anchorFilms = dedupeByKey([
     ...favorites,
     ...rewatched,
-    ...highRated.slice(0, 40),
+    ...sampleBalancedByDecade(highRated, 65),
     ...thumbsUp.slice(0, 35),
-    ...lowRated.slice(0, 40),
+    ...lowRated.slice(0, 50),
     ...thumbsDown.slice(0, 35),
-    ...midRated.slice(0, 12),
+    ...midRated.slice(0, 20),
     ...watchedSample.slice(0, 20),
   ]);
 
@@ -585,6 +645,112 @@ export function selectRelevantAnchors(
   const rewatches = index.anchorFilms
     .filter((f) => f.source === "rewatch")
     .slice(0, 10);
+  const watchedOnly = index.anchorFilms
+    .filter((f) => f.source === "watched")
+    .slice(0, 12);
+
+  // Boost any film whose title appears in the movie title (e.g., sequels/franchises)
+  const searchCorpus = `${normalizeTitle(movie.title)} ${normalizeTitle(movie.originalTitle)}`;
+  const matchesTitle = (f: AnchorFilm): boolean => {
+    const nt = normalizeTitle(f.title);
+    if (nt.length < 4) return false;
+    const baseWord = nt.split(" ")[0];
+    return baseWord.length >= 4 && searchCorpus.includes(baseWord);
+  };
+
+  // Pull directly from full ratedMap so existing localStorage libraries also get 4.0s, 3.0s, and older decades
+  const ratedEntries = Object.values(index.ratedMap ?? {});
+  if (ratedEntries.length > 0) {
+    const toAnchor = (entry: RatedMapEntry): AnchorFilm => ({
+      title: entry.title,
+      year: entry.year,
+      rating: entry.rating,
+      source:
+        entry.rating >= 4.0 ? "high" : entry.rating <= 2.0 ? "low" : "mid",
+    });
+
+    const ratedTop = ratedEntries
+      .filter((e) => e.rating >= 4.5)
+      .sort((a, b) => b.rating - a.rating || a.title.localeCompare(b.title))
+      .map(toAnchor);
+    const ratedFour = ratedEntries
+      .filter((e) => e.rating === 4.0)
+      .sort((a, b) => a.title.localeCompare(b.title))
+      .map(toAnchor);
+    const ratedLow = ratedEntries
+      .filter((e) => e.rating <= 2.0)
+      .sort((a, b) => a.rating - b.rating || a.title.localeCompare(b.title))
+      .map(toAnchor);
+    const ratedMid = ratedEntries
+      .filter((e) => e.rating >= 2.5 && e.rating <= 3.5)
+      .sort((a, b) => a.rating - b.rating || a.title.localeCompare(b.title))
+      .map(toAnchor);
+
+    const allRatedAnchors = [...ratedTop, ...ratedFour, ...ratedLow, ...ratedMid];
+    const franchiseMatches = dedupeByKey([
+      ...allRatedAnchors.filter(matchesTitle),
+      ...index.anchorFilms.filter(matchesTitle),
+    ]);
+
+    let eraPositive: AnchorFilm[] = [];
+    let eraLow: AnchorFilm[] = [];
+    let eraMid: AnchorFilm[] = [];
+
+    if (movie.releaseYear !== null && Number.isFinite(movie.releaseYear)) {
+      const targetYear = movie.releaseYear;
+      const inWindow = (range: number) =>
+        allRatedAnchors.filter(
+          (f) => f.year !== null && Math.abs(f.year - targetYear) <= range
+        );
+      let eraPool = inWindow(8);
+      if (eraPool.length < 12) {
+        eraPool = inWindow(12);
+      }
+
+      eraPositive = eraPool
+        .filter((f) => f.rating !== null && f.rating >= 4.0)
+        .sort(
+          (a, b) =>
+            (b.rating ?? 0) - (a.rating ?? 0) ||
+            a.title.localeCompare(b.title)
+        )
+        .slice(0, 12);
+      eraLow = eraPool
+        .filter((f) => f.rating !== null && f.rating <= 2.0)
+        .sort(
+          (a, b) =>
+            (a.rating ?? 0) - (b.rating ?? 0) ||
+            a.title.localeCompare(b.title)
+        )
+        .slice(0, 8);
+      eraMid = eraPool
+        .filter(
+          (f) => f.rating !== null && f.rating >= 2.5 && f.rating <= 3.5
+        )
+        .sort(
+          (a, b) =>
+            (a.rating ?? 0) - (b.rating ?? 0) ||
+            a.title.localeCompare(b.title)
+        )
+        .slice(0, 8);
+    }
+
+    return dedupeByKey([
+      ...franchiseMatches.slice(0, 8),
+      ...favorites,
+      ...eraPositive,
+      ...eraLow,
+      ...eraMid,
+      ...rewatches,
+      ...sampleBalancedByDecade(ratedTop, 24),
+      ...sampleBalancedByDecade(ratedFour, 14),
+      ...sampleBalancedByDecade(ratedLow, 22),
+      ...sampleBalancedByDecade(ratedMid, 10),
+      ...watchedOnly,
+    ]).slice(0, 110);
+  }
+
+  // Fallback for binary/watched-only libraries (e.g. Google Takeout)
   const allHighs = index.anchorFilms.filter(
     (f) => f.source === "high" || f.source === "liked"
   );
@@ -594,11 +760,7 @@ export function selectRelevantAnchors(
   const mids = index.anchorFilms
     .filter((f) => f.source === "mid")
     .slice(0, 8);
-  const watchedOnly = index.anchorFilms
-    .filter((f) => f.source === "watched")
-    .slice(0, 12);
 
-  // Boost high/low anchors from a similar era (releaseYear ± 10)
   const eraMatches = movie.releaseYear
     ? sampleEvenly(
         [...allHighs, ...allLows].filter(
@@ -610,14 +772,7 @@ export function selectRelevantAnchors(
       )
     : [];
 
-  // Boost any film whose title appears in the movie overview/title (e.g., sequels/franchises)
-  const searchCorpus = `${normalizeTitle(movie.title)} ${normalizeTitle(movie.originalTitle)}`;
-  const franchiseMatches = index.anchorFilms.filter((f) => {
-    const nt = normalizeTitle(f.title);
-    if (nt.length < 4) return false;
-    const baseWord = nt.split(" ")[0];
-    return baseWord.length >= 4 && searchCorpus.includes(baseWord);
-  });
+  const franchiseMatches = index.anchorFilms.filter(matchesTitle);
 
   return dedupeByKey([
     ...franchiseMatches.slice(0, 8),
@@ -628,5 +783,5 @@ export function selectRelevantAnchors(
     ...lows,
     ...mids,
     ...watchedOnly,
-  ]).slice(0, 65);
+  ]).slice(0, 110);
 }

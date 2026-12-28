@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
 
   const lang: Lang = body.lang === "ar" ? "ar" : "en";
   const { movie, profile } = body;
-  const anchors = Array.isArray(body.anchors) ? body.anchors.slice(0, 80) : [];
+  const anchors = Array.isArray(body.anchors) ? body.anchors.slice(0, 120) : [];
 
   if (
     !movie ||
