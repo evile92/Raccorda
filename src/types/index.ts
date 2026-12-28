@@ -252,14 +252,28 @@ export type ApiErrorCode =
   | "MISSING_GEMINI_KEY"
   | "MISSING_TMDB_KEY"
   | "RATE_LIMITED"
+  | "DAILY_LIMIT_REACHED"
+  | "INVALID_USER_GEMINI_KEY"
   | "AI_PARSE_ERROR"
   | "BAD_REQUEST"
   | "TMDB_ERROR"
   | "INTERNAL_ERROR";
 
+export interface QuotaBucket {
+  used: number;
+  remaining: number;
+  limit: number;
+}
+
+export interface QuotaStatus {
+  analyze: QuotaBucket;
+  evaluate: QuotaBucket;
+}
+
 export interface ApiErrorResponse {
   error: ApiErrorCode;
   message: string;
+  quota?: QuotaStatus;
 }
 
 export interface LibraryMatchStatus {

@@ -159,6 +159,29 @@ export interface Dictionary {
   };
   parserErrors: Record<ParserErrorCode, string>;
   apiErrors: Record<ApiErrorCode, string>;
+  byok: {
+    buttonLabel: string;
+    activeShort: string;
+    title: string;
+    subtitle: string;
+    limitReachedTitle: string;
+    limitReachedBody: string;
+    dailyQuotaTitle: string;
+    analyzeQuotaLabel: string;
+    evaluateQuotaLabel: string;
+    resetsDailyNote: string;
+    activeStatusTitle: string;
+    activeStatusNote: string;
+    inputLabel: string;
+    inputPlaceholder: string;
+    showKey: string;
+    hideKey: string;
+    saveButton: string;
+    removeButton: string;
+    closeButton: string;
+    privacyNote: string;
+    getFreeKeyLink: string;
+  };
 }
 
 const en: Dictionary = {
@@ -408,10 +431,39 @@ const en: Dictionary = {
     MISSING_TMDB_KEY:
       "TMDB_API_KEY is missing on the server. Add it to .env.local (or Vercel Environment Variables) and restart.",
     RATE_LIMITED: "API rate limit reached. Wait a few seconds and try again.",
+    DAILY_LIMIT_REACHED:
+      "You've used your free daily allowance. Add your own free Gemini API key to keep going without limits.",
+    INVALID_USER_GEMINI_KEY:
+      "Your personal Gemini API key was rejected. Double-check it or remove it to use the free daily allowance.",
     AI_PARSE_ERROR: "The AI returned an incomplete or malformed response. Please retry.",
     BAD_REQUEST: "The request payload was invalid. Please try again.",
     TMDB_ERROR: "Could not fetch movie data from TMDB right now. Please try again.",
     INTERNAL_ERROR: "Something went wrong on the server. Please retry.",
+  },
+  byok: {
+    buttonLabel: "API Key & Daily Quota",
+    activeShort: "Key Active",
+    title: "Gemini API Key",
+    subtitle: "Use the free daily allowance or add your own free Gemini API key for unlimited evaluations.",
+    limitReachedTitle: "Free daily limit reached",
+    limitReachedBody:
+      "You've used today's free allowance. You can continue right away with unlimited checks by adding your own free Gemini API key below.",
+    dailyQuotaTitle: "Free daily allowance",
+    analyzeQuotaLabel: "Taste profile analyses",
+    evaluateQuotaLabel: "Movie evaluations",
+    resetsDailyNote: "Resets automatically every day at 00:00 UTC.",
+    activeStatusTitle: "Using your personal Gemini API key",
+    activeStatusNote: "Daily limits are bypassed while your key is active.",
+    inputLabel: "Your Gemini API key",
+    inputPlaceholder: "AIzaSy...",
+    showKey: "Show key",
+    hideKey: "Hide key",
+    saveButton: "Save key",
+    removeButton: "Remove key",
+    closeButton: "Close",
+    privacyNote:
+      "Stored only in your browser (localStorage). Sent only with your request and never saved or logged on our server.",
+    getFreeKeyLink: "Get a free key from Google AI Studio",
   },
 };
 
@@ -662,10 +714,39 @@ const ar: Dictionary = {
     MISSING_TMDB_KEY:
       "مفتاح TMDB_API_KEY غير مضبوط على الخادم. أضفه إلى .env.local (أو إعدادات Vercel) وأعد التشغيل.",
     RATE_LIMITED: "تم الوصول إلى حد الطلبات المؤقت. انتظر قليلاً ثم حاول مجدداً.",
+    DAILY_LIMIT_REACHED:
+      "استهلكت تجربتك المجانية اليوم. يمكنك المتابعة بلا حدود بإدخال مفتاح Gemini المجاني الخاص بك.",
+    INVALID_USER_GEMINI_KEY:
+      "تم رفض مفتاح Gemini الشخصي الذي أدخلته. تحقق من صحته أو احذفه للعودة إلى الحصة المجانية.",
     AI_PARSE_ERROR: "أرجع نموذج الذكاء الاصطناعي استجابة غير مكتملة. يرجى إعادة المحاولة.",
     BAD_REQUEST: "الطلب غير صالح. يرجى المحاولة مرة أخرى.",
     TMDB_ERROR: "تعذر جلب بيانات الفيلم من TMDB حالياً. يرجى المحاولة لاحقاً.",
     INTERNAL_ERROR: "حدث خطأ غير متوقع في الخادم. يرجى إعادة المحاولة.",
+  },
+  byok: {
+    buttonLabel: "مفتاح API والحصة اليومية",
+    activeShort: "مفتاحك فعّال",
+    title: "مفتاح Gemini API",
+    subtitle: "يمكنك استخدام الحصة المجانية اليومية أو إضافة مفتاح Gemini المجاني الخاص بك للمتابعة بلا حدود.",
+    limitReachedTitle: "انتهت حصتك المجانية لليوم",
+    limitReachedBody:
+      "استهلكت تجربتك المجانية اليوم — يمكنك المتابعة بلا حدود بإدخال مفتاح Gemini المجاني الخاص بك (يُحفظ في متصفحك فقط ولا يُخزّن على الخادم).",
+    dailyQuotaTitle: "الحصة المجانية المتبقية اليوم",
+    analyzeQuotaLabel: "تحليل ملف الذوق",
+    evaluateQuotaLabel: "تقييمات الأفلام",
+    resetsDailyNote: "تُجدَّد الحصة تلقائياً كل يوم الساعة 00:00 بتوقيت UTC.",
+    activeStatusTitle: "تستخدم حالياً مفتاح Gemini الخاص بك",
+    activeStatusNote: "الحد اليومي معطّل طالما أن مفتاحك فعّال.",
+    inputLabel: "مفتاح Gemini API الخاص بك",
+    inputPlaceholder: "AIzaSy...",
+    showKey: "إظهار المفتاح",
+    hideKey: "إخفاء المفتاح",
+    saveButton: "حفظ المفتاح",
+    removeButton: "حذف المفتاح",
+    closeButton: "إغلاق",
+    privacyNote:
+      "يُحفظ في متصفحك فقط (localStorage). يُرسل مع طلبك فقط ولا يُخزَّن أو يُسجَّل على الخادم أبداً.",
+    getFreeKeyLink: "احصل على مفتاح مجاني من Google AI Studio",
   },
 };
 

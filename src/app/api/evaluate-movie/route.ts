@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { evaluateMovieCompatibility, GeminiApiError } from "@/lib/gemini";
+import { checkRateLimit, consumeRateLimit } from "@/lib/rate-limit";
 import type {
   AnchorFilm,
   ApiErrorResponse,
@@ -45,13 +46,32 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(err, { status: 400 });
   }
 
+  const userApiKey = request.headers.get("x-gemini-api-key")?.trim() || undefined;
+
+  if (!userApiKey) {
+    const { allowed, quota } = await checkRateLimit(request, "evaluate");
+    if (!allowed) {
+      const err: ApiErrorResponse = {
+        error: "DAILY_LIMIT_REACHED",
+        message: "Daily free movie evaluation limit reached.",
+        quota,
+      };
+      return NextResponse.json(err, { status: 429 });
+    }
+  }
+
   try {
     const evaluation = await evaluateMovieCompatibility(
       movie,
       profile,
       anchors,
-      lang
+      lang,
+      userApiKey
     );
+    if (!userApiKey) {
+      const quota = await consumeRateLimit(request, "evaluate");
+      return NextResponse.json({ evaluation, quota });
+    }
     return NextResponse.json({ evaluation });
   } catch (error) {
     if (error instanceof GeminiApiError) {

@@ -27,8 +27,8 @@ export class GeminiApiError extends Error {
   }
 }
 
-function getClient(): { ai: GoogleGenAI; model: string } {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+function getClient(overrideApiKey?: string): { ai: GoogleGenAI; model: string } {
+  const apiKey = overrideApiKey?.trim() || process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
     throw new GeminiApiError(
       "MISSING_GEMINI_KEY",
@@ -43,11 +43,26 @@ function getClient(): { ai: GoogleGenAI; model: string } {
   };
 }
 
-function mapGeminiError(error: unknown): GeminiApiError {
+function mapGeminiError(error: unknown, isUserKey = false): GeminiApiError {
   if (error instanceof GeminiApiError) return error;
   const message =
     error instanceof Error ? error.message : "Unknown Gemini error";
   const lower = message.toLowerCase();
+  if (
+    isUserKey &&
+    (lower.includes("api_key_invalid") ||
+      lower.includes("api key") ||
+      lower.includes("unauthorized") ||
+      lower.includes("permission_denied") ||
+      lower.includes("401") ||
+      lower.includes("403"))
+  ) {
+    return new GeminiApiError(
+      "INVALID_USER_GEMINI_KEY",
+      401,
+      "Personal Gemini API key was rejected."
+    );
+  }
   if (
     lower.includes("429") ||
     lower.includes("quota") ||
@@ -232,9 +247,11 @@ function normalizeVerdict(
 
 export async function generateTasteProfile(
   payload: TasteSignalPayload,
-  lang: Lang
+  lang: Lang,
+  userApiKey?: string
 ): Promise<TasteProfile> {
-  const { ai, model } = getClient();
+  const isUserKey = Boolean(userApiKey?.trim());
+  const { ai, model } = getClient(userApiKey);
 
   const sourceContextDirective =
     payload.sourceType === "google_takeout"
@@ -322,7 +339,7 @@ export async function generateTasteProfile(
       lang,
     };
   } catch (err) {
-    throw mapGeminiError(err);
+    throw mapGeminiError(err, isUserKey);
   }
 }
 
@@ -330,9 +347,11 @@ export async function evaluateMovieCompatibility(
   movie: TmdbMovieDetails,
   profile: TasteProfile,
   anchors: AnchorFilm[],
-  lang: Lang
+  lang: Lang,
+  userApiKey?: string
 ): Promise<MovieEvaluation> {
-  const { ai, model } = getClient();
+  const isUserKey = Boolean(userApiKey?.trim());
+  const { ai, model } = getClient(userApiKey);
 
   const isBinaryOnlyAnchors =
     anchors.length > 0 && anchors.every((a) => a.rating === null);
@@ -464,6 +483,6 @@ export async function evaluateMovieCompatibility(
           : "",
     };
   } catch (err) {
-    throw mapGeminiError(err);
+    throw mapGeminiError(err, isUserKey);
   }
 }

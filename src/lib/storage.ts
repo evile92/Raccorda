@@ -11,6 +11,7 @@ const LANG_KEY = "raccorda_lang_v1";
 const LEGACY_LANG_KEY = "cinemetric_lang_v1";
 const THEME_KEY = "raccorda_theme_v1";
 const LEGACY_THEME_KEY = "cinemetric_theme_v1";
+const USER_GEMINI_KEY = "raccorda_user_gemini_key_v1";
 const CURRENT_SCHEMA_VERSION = 1;
 const MAX_HISTORY_ITEMS = 25;
 
@@ -138,6 +139,38 @@ export function saveTheme(theme: Theme): void {
   if (!canUseStorage()) return;
   try {
     window.localStorage.setItem(THEME_KEY, theme);
+  } catch {
+    // ignore
+  }
+}
+
+export function loadUserGeminiKey(): string {
+  if (!canUseStorage()) return "";
+  try {
+    return window.localStorage.getItem(USER_GEMINI_KEY)?.trim() ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function saveUserGeminiKey(key: string): void {
+  if (!canUseStorage()) return;
+  try {
+    const trimmed = key.trim();
+    if (trimmed) {
+      window.localStorage.setItem(USER_GEMINI_KEY, trimmed);
+    } else {
+      window.localStorage.removeItem(USER_GEMINI_KEY);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function clearUserGeminiKey(): void {
+  if (!canUseStorage()) return;
+  try {
+    window.localStorage.removeItem(USER_GEMINI_KEY);
   } catch {
     // ignore
   }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Database, Moon, RefreshCw, Sun, Trash2 } from "lucide-react";
+import { Database, KeyRound, Moon, RefreshCw, Sun, Trash2 } from "lucide-react";
 import { Ltr } from "@/components/BidiText";
 import { RaccordaMark } from "@/components/RaccordaMark";
 import type { Dictionary } from "@/i18n/dictionary";
@@ -12,8 +12,10 @@ interface HeaderProps {
   lang: Lang;
   theme: Theme;
   hasData: boolean;
+  hasUserKey: boolean;
   onToggleLang: (next: Lang) => void;
   onToggleTheme: () => void;
+  onOpenApiKeyModal: () => void;
   onUpdateExport: () => void;
   onClearData: () => void;
 }
@@ -23,8 +25,10 @@ export function Header({
   lang,
   theme,
   hasData,
+  hasUserKey,
   onToggleLang,
   onToggleTheme,
+  onOpenApiKeyModal,
   onUpdateExport,
   onClearData,
 }: HeaderProps) {
@@ -115,6 +119,22 @@ export function Header({
             ) : (
               <Moon className="h-4 w-4" strokeWidth={1.6} />
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenApiKeyModal}
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-md border transition ${
+              hasUserKey
+                ? "border-[#5B9A68]/45 bg-[#5B9A68]/12 text-[#3f754a] hover:bg-[#5B9A68]/20 dark:text-[#7db989]"
+                : "border-[var(--border)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+            }`}
+            aria-label={
+              hasUserKey ? dict.byok.activeShort : dict.byok.buttonLabel
+            }
+            title={hasUserKey ? dict.byok.activeShort : dict.byok.buttonLabel}
+          >
+            <KeyRound className="h-4 w-4" strokeWidth={1.6} />
           </button>
 
           {hasData && (

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GeminiApiError, generateTasteProfile } from "@/lib/gemini";
+import { checkRateLimit, consumeRateLimit } from "@/lib/rate-limit";
 import type { ApiErrorResponse, Lang, TasteSignalPayload } from "@/types";
 
 interface AnalyzeTasteRequestBody {
@@ -36,8 +37,26 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(err, { status: 400 });
   }
 
+  const userApiKey = request.headers.get("x-gemini-api-key")?.trim() || undefined;
+
+  if (!userApiKey) {
+    const { allowed, quota } = await checkRateLimit(request, "analyze");
+    if (!allowed) {
+      const err: ApiErrorResponse = {
+        error: "DAILY_LIMIT_REACHED",
+        message: "Daily free taste analysis limit reached.",
+        quota,
+      };
+      return NextResponse.json(err, { status: 429 });
+    }
+  }
+
   try {
-    const profile = await generateTasteProfile(payload, lang);
+    const profile = await generateTasteProfile(payload, lang, userApiKey);
+    if (!userApiKey) {
+      const quota = await consumeRateLimit(request, "analyze");
+      return NextResponse.json({ profile, quota });
+    }
     return NextResponse.json({ profile });
   } catch (error) {
     if (error instanceof GeminiApiError) {

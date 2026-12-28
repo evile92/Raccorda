@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, Clock, Film, Fingerprint } from "lucide-react";
+import { ApiKeyModal } from "@/components/ApiKeyModal";
 import { Ltr } from "@/components/BidiText";
 import { CinematicBackground } from "@/components/CinematicBackground";
 import { EvaluationHistory } from "@/components/EvaluationHistory";
@@ -15,12 +16,15 @@ import { getDictionary } from "@/i18n/dictionary";
 import { formatYear } from "@/i18n/format";
 import {
   clearAppState,
+  clearUserGeminiKey,
   loadAppState,
   loadSavedLang,
   loadSavedTheme,
+  loadUserGeminiKey,
   saveAppState,
   saveLang,
   saveTheme,
+  saveUserGeminiKey,
   upsertEvaluationHistory,
 } from "@/lib/storage";
 import {
@@ -32,6 +36,7 @@ import type {
   ApiErrorResponse,
   Lang,
   LibraryMatchStatus,
+  QuotaStatus,
   SavedEvaluation,
   StoredAppState,
   TasteProfile,
@@ -68,6 +73,11 @@ export function AppShell() {
   const [activeMatch, setActiveMatch] = useState<LibraryMatchStatus | null>(null);
   const [activeMovieTitle, setActiveMovieTitle] = useState<string | null>(null);
 
+  const [userGeminiKey, setUserGeminiKey] = useState("");
+  const [quotaStatus, setQuotaStatus] = useState<QuotaStatus | null>(null);
+  const [apiKeyModalOpen, setApiKeyModalOpen] = useState(false);
+  const [apiKeyLimitTriggered, setApiKeyLimitTriggered] = useState(false);
+
   const currentLangRef = useRef<Lang>(lang);
   const inFlightProfileLangRef = useRef<Lang | null>(null);
   const failedProfileLangsRef = useRef<Set<Lang>>(new Set());
@@ -76,6 +86,30 @@ export function AppShell() {
   const hasManualThemeRef = useRef<boolean>(false);
 
   const dict = getDictionary(lang);
+
+  const buildAiHeaders = useCallback((): HeadersInit => {
+    const trimmed = userGeminiKey.trim();
+    if (trimmed) {
+      return {
+        "Content-Type": "application/json",
+        "x-gemini-api-key": trimmed,
+      };
+    }
+    return { "Content-Type": "application/json" };
+  }, [userGeminiKey]);
+
+  const fetchQuotaStatus = useCallback(async () => {
+    try {
+      const res = await fetch("/api/quota", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = (await res.json()) as { quota?: QuotaStatus };
+      if (data.quota) {
+        setQuotaStatus(data.quota);
+      }
+    } catch {
+      // ignore background quota fetch failures
+    }
+  }, []);
 
   useEffect(() => {
     currentLangRef.current = lang;
@@ -86,7 +120,10 @@ export function AppShell() {
     const savedLang = loadSavedLang();
     const savedTheme = loadSavedTheme();
     const savedState = loadAppState();
+    const savedUserKey = loadUserGeminiKey();
     setLang(savedLang);
+    setUserGeminiKey(savedUserKey);
+    void fetchQuotaStatus();
 
     const mediaQuery =
       typeof window !== "undefined" && window.matchMedia
@@ -127,7 +164,7 @@ export function AppShell() {
     return () => {
       mediaQuery.removeEventListener("change", handleSystemThemeChange);
     };
-  }, []);
+  }, [fetchQuotaStatus]);
 
   // Sync <html lang dir> and dark class
   useEffect(() => {
@@ -180,7 +217,7 @@ export function AppShell() {
       try {
         const res = await fetch("/api/analyze-taste", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: buildAiHeaders(),
           body: JSON.stringify({
             payload: upload.artifacts.signalPayload,
             lang: targetLang,
@@ -188,11 +225,19 @@ export function AppShell() {
         });
         const data = (await res.json()) as {
           profile?: TasteProfile;
+          quota?: QuotaStatus;
           error?: ApiErrorResponse["error"];
         };
+        if (data.quota) {
+          setQuotaStatus(data.quota);
+        }
         if (!res.ok || !data.profile) {
           const code = data.error ?? "INTERNAL_ERROR";
           setUploadError(getDictionary(targetLang).apiErrors[code]);
+          if (code === "DAILY_LIMIT_REACHED") {
+            setApiKeyLimitTriggered(true);
+            setApiKeyModalOpen(true);
+          }
           setBusyStage("idle");
           return;
         }
@@ -224,7 +269,7 @@ export function AppShell() {
         setBusyStage("idle");
       }
     },
-    [persistState]
+    [buildAiHeaders, persistState]
   );
 
   const handleFileParsed = useCallback(
@@ -256,7 +301,7 @@ export function AppShell() {
       try {
         const res = await fetch("/api/analyze-taste", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: buildAiHeaders(),
           body: JSON.stringify({
             payload: appState.signalPayload,
             lang: targetLang,
@@ -264,13 +309,21 @@ export function AppShell() {
         });
         const data = (await res.json()) as {
           profile?: TasteProfile;
+          quota?: QuotaStatus;
           error?: ApiErrorResponse["error"];
         };
+        if (data.quota) {
+          setQuotaStatus(data.quota);
+        }
         if (!res.ok || !data.profile) {
           const code = data.error ?? "INTERNAL_ERROR";
           failedProfileLangsRef.current.add(targetLang);
           if (currentLangRef.current === targetLang) {
             setDashboardError(getDictionary(targetLang).apiErrors[code]);
+          }
+          if (code === "DAILY_LIMIT_REACHED") {
+            setApiKeyLimitTriggered(true);
+            setApiKeyModalOpen(true);
           }
           return;
         }
@@ -295,7 +348,7 @@ export function AppShell() {
         setIsRegenerating(false);
       }
     },
-    [appState, updateAppState]
+    [appState, buildAiHeaders, updateAppState]
   );
 
   // Auto-generate Taste Profile in active UI language when missing
@@ -338,7 +391,7 @@ export function AppShell() {
       try {
         const evalRes = await fetch("/api/evaluate-movie", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: buildAiHeaders(),
           body: JSON.stringify({
             movie: movieToEvaluate,
             profile: profileForEval,
@@ -348,13 +401,21 @@ export function AppShell() {
         });
         const evalData = (await evalRes.json()) as {
           evaluation?: MovieEvaluation;
+          quota?: QuotaStatus;
           error?: ApiErrorResponse["error"];
         };
+        if (evalData.quota) {
+          setQuotaStatus(evalData.quota);
+        }
         if (!evalRes.ok || !evalData.evaluation) {
           const code = evalData.error ?? "INTERNAL_ERROR";
           failedEvalKeysRef.current.add(evalKey);
           if (currentLangRef.current === lang) {
             setDashboardError(getDictionary(lang).apiErrors[code]);
+          }
+          if (code === "DAILY_LIMIT_REACHED") {
+            setApiKeyLimitTriggered(true);
+            setApiKeyModalOpen(true);
           }
           return;
         }
@@ -386,7 +447,7 @@ export function AppShell() {
         setIsEvaluating(false);
       }
     })();
-  }, [activeEvaluation, activeProfile, appState, hydrated, isEvaluating, lang, updateAppState]);
+  }, [activeEvaluation, activeProfile, appState, buildAiHeaders, hydrated, isEvaluating, lang, updateAppState]);
 
   const handleSelectMovie = useCallback(
     async (result: TmdbSearchResult, match: LibraryMatchStatus) => {
@@ -422,7 +483,7 @@ export function AppShell() {
         const anchors = selectRelevantAnchors(appState.libraryIndex, movie);
         const evalRes = await fetch("/api/evaluate-movie", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: buildAiHeaders(),
           body: JSON.stringify({
             movie,
             profile: activeProfile,
@@ -432,11 +493,19 @@ export function AppShell() {
         });
         const evalData = (await evalRes.json()) as {
           evaluation?: MovieEvaluation;
+          quota?: QuotaStatus;
           error?: ApiErrorResponse["error"];
         };
+        if (evalData.quota) {
+          setQuotaStatus(evalData.quota);
+        }
         if (!evalRes.ok || !evalData.evaluation) {
           const code = evalData.error ?? "INTERNAL_ERROR";
           setDashboardError(dict.apiErrors[code]);
+          if (code === "DAILY_LIMIT_REACHED") {
+            setApiKeyLimitTriggered(true);
+            setApiKeyModalOpen(true);
+          }
           return;
         }
 
@@ -461,7 +530,7 @@ export function AppShell() {
         setIsEvaluating(false);
       }
     },
-    [activeProfile, appState, dict.apiErrors, lang, updateAppState]
+    [activeProfile, appState, buildAiHeaders, dict.apiErrors, lang, updateAppState]
   );
 
   const handleClearData = useCallback(() => {
@@ -537,6 +606,30 @@ export function AppShell() {
     [dict.apiErrors]
   );
 
+  const handleSaveUserKey = useCallback(
+    (nextKey: string) => {
+      saveUserGeminiKey(nextKey);
+      setUserGeminiKey(nextKey);
+      failedProfileLangsRef.current.clear();
+      failedEvalKeysRef.current.clear();
+      setDashboardError(null);
+      setUploadError(null);
+      setApiKeyLimitTriggered(false);
+      void fetchQuotaStatus();
+    },
+    [fetchQuotaStatus]
+  );
+
+  const handleRemoveUserKey = useCallback(() => {
+    clearUserGeminiKey();
+    setUserGeminiKey("");
+    failedProfileLangsRef.current.clear();
+    failedEvalKeysRef.current.clear();
+    setDashboardError(null);
+    setUploadError(null);
+    void fetchQuotaStatus();
+  }, [fetchQuotaStatus]);
+
   const showOnboarding = !appState || !activeProfile || showUploader;
 
   return (
@@ -554,10 +647,16 @@ export function AppShell() {
         lang={lang}
         theme={theme}
         hasData={Boolean(appState && activeProfile)}
+        hasUserKey={userGeminiKey.trim().length > 0}
         onToggleLang={setLang}
         onToggleTheme={() => {
           hasManualThemeRef.current = true;
           setTheme((prev) => (prev === "dark" ? "light" : "dark"));
+        }}
+        onOpenApiKeyModal={() => {
+          setApiKeyLimitTriggered(false);
+          setApiKeyModalOpen(true);
+          void fetchQuotaStatus();
         }}
         onUpdateExport={() => {
           setUploadError(null);
@@ -565,6 +664,17 @@ export function AppShell() {
           setShowUploader(true);
         }}
         onClearData={handleClearData}
+      />
+
+      <ApiKeyModal
+        open={apiKeyModalOpen}
+        limitReached={apiKeyLimitTriggered}
+        userKey={userGeminiKey}
+        quota={quotaStatus}
+        dict={dict}
+        onClose={() => setApiKeyModalOpen(false)}
+        onSaveKey={handleSaveUserKey}
+        onRemoveKey={handleRemoveUserKey}
       />
 
       <main className="relative z-10 flex-1">

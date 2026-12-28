@@ -8,6 +8,12 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
+  "kv_namespaces": [
+    {
+      "binding": "RATE_LIMIT_KV",
+      "id": "8dff392bc3c6456db3c8ff97589c06fe"
+    }
+  ],
   "observability": {
     "enabled": true,
     "traces": {
