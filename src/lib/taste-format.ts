@@ -1,3 +1,5 @@
+import type { TastePatternEntry } from "@/types";
+
 export interface ParsedFilmChip {
   title: string;
   rating: number | null;
@@ -392,5 +394,69 @@ export function parseTasteItem(raw: string): ParsedTasteItem {
     heading,
     body,
     films: deduplicateChips(extractedChips),
+  };
+}
+
+const TRAILING_YEAR_RE = /\s*\((?:19|20)\d{2}\)\s*$/;
+
+function normalizeStructuredRating(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    if (value < 0.5 || value > 5.0) return null;
+    return Math.round(value * 2) / 2;
+  }
+  if (typeof value === "string") {
+    return parseRatingValue(value.trim());
+  }
+  return null;
+}
+
+export function normalizeTasteItem(entry: TastePatternEntry): ParsedTasteItem {
+  if (typeof entry === "string") {
+    return parseTasteItem(entry);
+  }
+
+  const rawHeading =
+    typeof entry.heading === "string"
+      ? entry.heading.trim().replace(/[:：]+$/, "").trim()
+      : "";
+  const heading = rawHeading.length > 0 ? rawHeading : null;
+  const rawBody =
+    typeof entry.description === "string" ? entry.description.trim() : "";
+
+  const rawChips: ParsedFilmChip[] = [];
+  if (Array.isArray(entry.films)) {
+    for (const film of entry.films) {
+      if (typeof film !== "object" || film === null) continue;
+      const title =
+        typeof film.title === "string"
+          ? film.title.trim().replace(TRAILING_YEAR_RE, "").trim()
+          : "";
+      if (!title) continue;
+      rawChips.push({
+        title,
+        rating: normalizeStructuredRating(film.rating),
+      });
+    }
+  }
+
+  const films = deduplicateChips(rawChips);
+  if (films.length === 0 && rawBody) {
+    const fallback = parseTasteItem(rawBody);
+    if (fallback.films.length > 0) {
+      return {
+        heading: heading ?? fallback.heading,
+        body:
+          heading && fallback.heading
+            ? `${fallback.heading}: ${fallback.body}`
+            : fallback.body,
+        films: fallback.films,
+      };
+    }
+  }
+
+  return {
+    heading,
+    body: rawBody,
+    films,
   };
 }

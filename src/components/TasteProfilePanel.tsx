@@ -13,7 +13,7 @@ import {
   ThumbsDown,
   ThumbsUp,
 } from "lucide-react";
-import { Ltr } from "@/components/BidiText";
+import { BidiProse, Ltr } from "@/components/BidiText";
 import { RatingDistributionChart } from "@/components/RatingDistributionChart";
 import type { Dictionary } from "@/i18n/dictionary";
 import {
@@ -24,7 +24,7 @@ import {
   getRatingSemanticTone,
   type RatingSemanticTone,
 } from "@/i18n/format";
-import { parseTasteItem, type ParsedTasteItem } from "@/lib/taste-format";
+import { normalizeTasteItem, type ParsedTasteItem } from "@/lib/taste-format";
 import type {
   ConfidenceLevel,
   Lang,
@@ -79,15 +79,15 @@ export function TasteProfilePanel({
   >("preferences");
 
   const parsedPreferences = useMemo(
-    () => profile.corePreferences.map(parseTasteItem),
+    () => profile.corePreferences.map(normalizeTasteItem),
     [profile.corePreferences]
   );
   const parsedDealbreakers = useMemo(
-    () => profile.dealbreakers.map(parseTasteItem),
+    () => profile.dealbreakers.map(normalizeTasteItem),
     [profile.dealbreakers]
   );
   const parsedDrivers = useMemo(
-    () => profile.emotionalDrivers.map(parseTasteItem),
+    () => profile.emotionalDrivers.map(normalizeTasteItem),
     [profile.emotionalDrivers]
   );
 
@@ -228,11 +228,11 @@ export function TasteProfilePanel({
         <div dir={effectiveDir} className="space-y-6 p-5 text-start sm:p-6">
           <div className="space-y-2 border-b border-[var(--border)] pb-5">
             <p className="max-w-4xl text-base leading-relaxed text-[var(--text-primary)] sm:text-[17px]">
-              {profile.summary}
+              <BidiProse text={profile.summary} dir={effectiveDir} />
             </p>
             {profile.confidenceReason && (
               <p className="text-xs text-[var(--text-secondary)]">
-                {profile.confidenceReason}
+                <BidiProse text={profile.confidenceReason} dir={effectiveDir} />
               </p>
             )}
           </div>
@@ -283,7 +283,12 @@ export function TasteProfilePanel({
             {resolvedDnaTab === "preferences" && (
               <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
                 {parsedPreferences.map((item, i) => (
-                  <PatternCard key={i} item={item} kind="preference" />
+                  <PatternCard
+                    key={i}
+                    item={item}
+                    kind="preference"
+                    dir={effectiveDir}
+                  />
                 ))}
               </div>
             )}
@@ -291,7 +296,12 @@ export function TasteProfilePanel({
             {resolvedDnaTab === "dealbreakers" && (
               <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
                 {parsedDealbreakers.map((item, i) => (
-                  <PatternCard key={i} item={item} kind="dealbreaker" />
+                  <PatternCard
+                    key={i}
+                    item={item}
+                    kind="dealbreaker"
+                    dir={effectiveDir}
+                  />
                 ))}
               </div>
             )}
@@ -306,12 +316,12 @@ export function TasteProfilePanel({
                     <div className="space-y-1.5">
                       {item.heading && (
                         <h4 className="text-sm font-semibold leading-snug text-[var(--text-primary)]">
-                          {item.heading}
+                          <BidiProse text={item.heading} dir={effectiveDir} />
                         </h4>
                       )}
                       {item.body && (
                         <p className="text-sm font-medium leading-relaxed text-[var(--text-primary)]">
-                          {item.body}
+                          <BidiProse text={item.body} dir={effectiveDir} />
                         </p>
                       )}
                     </div>
@@ -385,7 +395,7 @@ export function TasteProfilePanel({
                         </span>
                       </div>
                       <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                        {film.reason}
+                        <BidiProse text={film.reason} dir={effectiveDir} />
                       </p>
                     </div>
                   );
@@ -570,9 +580,11 @@ export function TasteProfilePanel({
 function PatternCard({
   item,
   kind,
+  dir,
 }: {
   item: ParsedTasteItem;
   kind: "preference" | "dealbreaker";
+  dir: "rtl" | "ltr";
 }) {
   const accentBorder =
     kind === "preference" ? "border-s-[#5B9A68]" : "border-s-[#B84A46]";
@@ -584,7 +596,7 @@ function PatternCard({
       <div className="space-y-2">
         {item.heading && (
           <h4 className="text-sm font-semibold leading-snug text-[var(--text-primary)] sm:text-[15px]">
-            {item.heading}
+            <BidiProse text={item.heading} dir={dir} />
           </h4>
         )}
         {item.body && (
@@ -595,7 +607,7 @@ function PatternCard({
                 : "text-[var(--text-primary)]"
             }`}
           >
-            {item.body}
+            <BidiProse text={item.body} dir={dir} />
           </p>
         )}
       </div>

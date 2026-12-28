@@ -8,6 +8,8 @@ import type {
   Lang,
   MovieEvaluation,
   SignatureFilm,
+  StructuredTastePattern,
+  TastePatternFilm,
   TasteProfile,
   TasteSignalPayload,
   TmdbMovieDetails,
@@ -116,21 +118,41 @@ function mapGeminiError(error: unknown, isUserKey = false): GeminiApiError {
   return new GeminiApiError("AI_PARSE_ERROR", 502, message);
 }
 
+const tastePatternItemSchema: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    heading: { type: Type.STRING, nullable: true },
+    description: { type: Type.STRING },
+    films: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          title: { type: Type.STRING },
+          rating: { type: Type.NUMBER, nullable: true },
+        },
+        required: ["title"],
+      },
+    },
+  },
+  required: ["description", "films"],
+};
+
 const tasteProfileSchema: Schema = {
   type: Type.OBJECT,
   properties: {
     summary: { type: Type.STRING },
     corePreferences: {
       type: Type.ARRAY,
-      items: { type: Type.STRING },
+      items: tastePatternItemSchema,
     },
     dealbreakers: {
       type: Type.ARRAY,
-      items: { type: Type.STRING },
+      items: tastePatternItemSchema,
     },
     emotionalDrivers: {
       type: Type.ARRAY,
-      items: { type: Type.STRING },
+      items: tastePatternItemSchema,
     },
     confidenceLevel: {
       type: Type.STRING,
@@ -218,6 +240,76 @@ function cleanStringList(value: unknown, max: number): string[] {
     .map((s) => s.trim())
     .filter((s) => s.length > 0)
     .slice(0, max);
+}
+
+const TRAILING_YEAR_RE = /\s*\((?:19|20)\d{2}\)\s*$/;
+
+function normalizeHalfStarRating(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  if (value < 0.5 || value > 5.0) return null;
+  return Math.round(value * 2) / 2;
+}
+
+function cleanTastePatternList(
+  value: unknown,
+  max: number
+): StructuredTastePattern[] {
+  if (!Array.isArray(value)) return [];
+  const results: StructuredTastePattern[] = [];
+
+  for (const item of value) {
+    if (typeof item === "string") {
+      const trimmed = item.trim();
+      if (trimmed) {
+        results.push({ heading: null, description: trimmed, films: [] });
+      }
+      continue;
+    }
+
+    if (typeof item !== "object" || item === null || Array.isArray(item)) {
+      continue;
+    }
+
+    const rec = item as Record<string, unknown>;
+    const rawHeading =
+      typeof rec.heading === "string"
+        ? rec.heading.trim().replace(/[:：]+$/, "").trim()
+        : "";
+    const heading = rawHeading.length > 0 ? rawHeading : null;
+    const description =
+      typeof rec.description === "string" ? rec.description.trim() : "";
+
+    if (!heading && !description) continue;
+
+    const byKey = new Map<string, TastePatternFilm>();
+    if (Array.isArray(rec.films)) {
+      for (const rawFilm of rec.films) {
+        if (typeof rawFilm !== "object" || rawFilm === null) continue;
+        const f = rawFilm as Record<string, unknown>;
+        const rawTitle =
+          typeof f.title === "string"
+            ? f.title.trim().replace(TRAILING_YEAR_RE, "").trim()
+            : "";
+        if (!rawTitle) continue;
+        const rating = normalizeHalfStarRating(f.rating);
+        const key = rawTitle.toLowerCase().replace(/\s+/g, " ");
+        const existing = byKey.get(key);
+        if (!existing) {
+          byKey.set(key, { title: rawTitle, rating });
+        } else if (existing.rating === null && rating !== null) {
+          byKey.set(key, { title: existing.title, rating });
+        }
+      }
+    }
+
+    results.push({
+      heading,
+      description,
+      films: Array.from(byKey.values()).slice(0, 10),
+    });
+  }
+
+  return results.slice(0, max);
 }
 
 function safeParseJson(rawText: string | undefined): Record<string, unknown> {
@@ -322,7 +414,7 @@ export async function generateTasteProfile(
   const catalogSection = trimmedCatalog
     ? `\n\nCOMPLETE RATED FILM CATALOG (every rated film in the viewer's library, grouped by star rating):\n${trimmedCatalog}`
     : "";
-  const prompt = `Build a reusable Cinematic Taste Profile from this filtered Letterboxd data:\n${compactData}${catalogSection}\n\nField guidelines:\n- summary: 2-3 sharp sentences defining this viewer's cinematic identity.\n- corePreferences: 4-6 specific patterns (themes, pacing, structure, tone, visual style, eras, directors/regions).\n- dealbreakers: 3-5 specific patterns tied to low ratings/reviews (or clearly state insufficient low-rated evidence).\n- emotionalDrivers: 3-5 concrete qualities they reward most.\n- confidenceLevel: "high" (large rated set + solid low ratings + reviews), "medium" (moderate ratings or sparse reviews), or "low" (very few ratings or almost no low ratings).\n- confidenceReason: 1 short sentence citing the actual sample counts.\n- signatureFilms: 5-8 anchor films strictly from the data above with concise reason.`;
+  const prompt = `Build a reusable Cinematic Taste Profile from this filtered Letterboxd data:\n${compactData}${catalogSection}\n\nField guidelines:\n- summary: 2-3 sharp sentences defining this viewer's cinematic identity.\n- corePreferences: 4-6 structured objects { heading, description, films } covering specific patterns (themes, pacing, structure, tone, visual style, eras, directors/regions).\n- dealbreakers: 3-5 structured objects { heading, description, films } tied to low ratings/reviews (or clearly state insufficient low-rated evidence).\n- emotionalDrivers: 3-5 structured objects { heading, description, films } capturing concrete qualities they reward most.\n- Rules for every object in corePreferences, dealbreakers, and emotionalDrivers:\n  * heading: short, sharp 3-7 word pattern label in the output language (no trailing colon).\n  * description: 1-2 concise analytical sentences explaining the pattern in the output language — do NOT list film titles, years, or star ratings inline inside description.\n  * films: 2-8 supporting example films from the viewer's data using exact original Latin title (without release year appended) and exact numeric rating (0.5-5.0, or null if unrated/binary).\n- confidenceLevel: "high" (large rated set + solid low ratings + reviews), "medium" (moderate ratings or sparse reviews), or "low" (very few ratings or almost no low ratings).\n- confidenceReason: 1 short sentence citing the actual sample counts.\n- signatureFilms: 5-8 anchor films strictly from the data above with concise reason.`;
 
   try {
     const response = await ai.models.generateContent({
@@ -374,9 +466,9 @@ export async function generateTasteProfile(
 
     return {
       summary,
-      corePreferences: cleanStringList(data.corePreferences, 8),
-      dealbreakers: cleanStringList(data.dealbreakers, 6),
-      emotionalDrivers: cleanStringList(data.emotionalDrivers, 6),
+      corePreferences: cleanTastePatternList(data.corePreferences, 8),
+      dealbreakers: cleanTastePatternList(data.dealbreakers, 6),
+      emotionalDrivers: cleanTastePatternList(data.emotionalDrivers, 6),
       confidenceLevel: normalizeConfidence(data.confidenceLevel),
       confidenceReason:
         typeof data.confidenceReason === "string"

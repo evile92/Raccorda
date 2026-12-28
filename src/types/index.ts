@@ -164,11 +164,24 @@ export interface SignatureFilm {
   reason: string;
 }
 
+export interface TastePatternFilm {
+  title: string;
+  rating: number | null;
+}
+
+export interface StructuredTastePattern {
+  heading?: string | null;
+  description: string;
+  films: TastePatternFilm[];
+}
+
+export type TastePatternEntry = string | StructuredTastePattern;
+
 export interface TasteProfile {
   summary: string;
-  corePreferences: string[];
-  dealbreakers: string[];
-  emotionalDrivers: string[];
+  corePreferences: TastePatternEntry[];
+  dealbreakers: TastePatternEntry[];
+  emotionalDrivers: TastePatternEntry[];
   confidenceLevel: ConfidenceLevel;
   confidenceReason: string;
   signatureFilms: SignatureFilm[];
