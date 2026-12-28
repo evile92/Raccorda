@@ -250,11 +250,15 @@ export function TasteProfilePanel({
                       key={`${film.title}-${idx}`}
                       className="flex flex-col justify-between gap-2 rounded-md border border-[var(--border)] bg-[var(--bg-canvas)]/70 p-3.5"
                     >
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <span className="text-sm font-semibold leading-snug text-[var(--text-primary)]">
+                      <div className="flex items-start justify-between gap-3">
+                        <span className="min-w-0 flex-1 text-start text-sm font-semibold leading-snug text-[var(--text-primary)]">
                           <Ltr>
                             {film.title}
-                            {film.year ? ` (${formatYear(film.year)})` : ""}
+                            {film.year && (
+                              <span className="ms-1 font-mono text-xs font-normal text-[var(--text-secondary)] tabular-nums">
+                                ({formatYear(film.year)})
+                              </span>
+                            )}
                           </Ltr>
                         </span>
                         <span

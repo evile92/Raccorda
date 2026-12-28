@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   AlertTriangle,
   Bookmark,
@@ -15,6 +15,7 @@ import {
   Star,
 } from "lucide-react";
 import { Ltr } from "@/components/BidiText";
+import { ViewfinderCorners } from "@/components/CinematicBackground";
 import type { Dictionary } from "@/i18n/dictionary";
 import {
   formatRating,
@@ -97,6 +98,8 @@ export function VerdictCard({
   evaluationLang,
 }: VerdictCardProps) {
   const [copied, setCopied] = useState(false);
+  const posterCardRef = useRef<HTMLDivElement>(null);
+  const posterSheenRef = useRef<HTMLDivElement>(null);
   const theme = getVerdictTheme(evaluation.verdict);
   const clamped = Math.max(0, Math.min(100, evaluation.compatibilityScore));
   const effectiveEvalDir = (evaluationLang ?? lang) === "ar" ? "rtl" : "ltr";
@@ -104,6 +107,34 @@ export function VerdictCard({
     evaluation.historyComparisons.length === 2
       ? "grid-cols-1 md:grid-cols-2"
       : "grid-cols-1 md:grid-cols-3";
+
+  const handlePosterMove = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / rect.width - 0.5;
+    const y = (event.clientY - rect.top) / rect.height - 0.5;
+    if (posterCardRef.current) {
+      posterCardRef.current.style.transform = `rotateY(${x * 16}deg) rotateX(${-y * 14}deg) scale(1.03)`;
+    }
+    if (posterSheenRef.current) {
+      posterSheenRef.current.style.transform = `translateX(${x * 18}%) translateY(${y * 12}%)`;
+    }
+  };
+
+  const handlePosterLeave = () => {
+    if (posterCardRef.current) {
+      posterCardRef.current.style.transform =
+        "rotateY(0deg) rotateX(0deg) scale(1)";
+    }
+    if (posterSheenRef.current) {
+      posterSheenRef.current.style.transform = "translateX(0%) translateY(0%)";
+    }
+  };
 
   const handleCopy = async () => {
     const lines = [
@@ -128,55 +159,78 @@ export function VerdictCard({
 
   return (
     <article className="flex flex-col gap-5">
-      {/* Cinematic Backdrop Hero */}
+      {/* Cinematic Backdrop Hero with 21:9 Banner & Ticket-Stub Divider */}
       <div className="relative overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--bg-surface)]">
-        {movie.backdropPath ? (
-          <>
-            <Image
-              src={`${TMDB_BACKDROP_URL}${movie.backdropPath}`}
-              alt=""
-              fill
-              sizes="(max-width: 1152px) 100vw, 1152px"
-              className="object-cover object-center opacity-45 dark:opacity-50"
-              priority
-            />
-            <div
-              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#FDFBF7] via-[#FDFBF7]/90 to-[#FDFBF7]/60 dark:from-[#151513] dark:via-[#151513]/85 dark:to-[#151513]/45"
-              aria-hidden="true"
-            />
-            <div
-              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#FDFBF7]/95 via-[#FDFBF7]/75 to-transparent dark:from-[#151513]/95 dark:via-[#151513]/75 dark:to-transparent rtl:bg-gradient-to-l"
-              aria-hidden="true"
-            />
-          </>
-        ) : (
-          <div
-            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#ECE8DE]/70 via-[#FDFBF7] to-[#E2DFD7]/40 dark:from-[#1D1C19] dark:via-[#151513] dark:to-[#0C0C0B]"
-            aria-hidden="true"
-          />
-        )}
-
-        <div className="relative z-10 grid grid-cols-1 gap-6 p-5 sm:p-7 md:grid-cols-[auto_1fr_auto] md:items-center md:gap-8">
-          {/* Zone 1: Crisp 2:3 Poster */}
-          <div className="relative aspect-[2/3] w-28 shrink-0 overflow-hidden rounded-md border border-[var(--border)] bg-[var(--bg-elevated)] shadow-lg sm:w-36">
-            {movie.posterPath ? (
+        {/* 21:9 Widescreen Cinema Banner */}
+        <div className="relative h-28 w-full overflow-hidden sm:h-36 md:h-44">
+          {movie.backdropPath ? (
+            <>
               <Image
-                src={`${TMDB_POSTER_URL}${movie.posterPath}`}
-                alt={movie.title}
+                src={`${TMDB_BACKDROP_URL}${movie.backdropPath}`}
+                alt=""
                 fill
-                sizes="(max-width: 640px) 112px, 144px"
-                className="object-cover"
+                sizes="(max-width: 1152px) 100vw, 1152px"
+                className="object-cover object-center opacity-90"
+                priority
               />
-            ) : (
-              <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-[var(--text-secondary)]">
-                <Film className="h-7 w-7" strokeWidth={1.4} />
-                <span className="text-[11px]">No poster</span>
-              </div>
-            )}
+              <div
+                className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/15 via-[#FDFBF7]/35 to-[#FDFBF7] dark:via-[#151513]/45 dark:to-[#151513]"
+                aria-hidden="true"
+              />
+            </>
+          ) : (
+            <div
+              className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#ECE8DE] via-[#E2DFD7]/60 to-[#FDFBF7] dark:from-[#1D1C19] dark:via-[#181714] dark:to-[#151513]"
+              aria-hidden="true"
+            />
+          )}
+          <span
+            dir="ltr"
+            className="pointer-events-none absolute end-4 top-3 z-10 rounded bg-black/45 px-2 py-0.5 font-mono text-[11px] font-medium text-white/90 tabular-nums"
+            aria-hidden="true"
+          >
+            21:9 • 35mm
+          </span>
+        </div>
+
+        <ViewfinderCorners />
+
+        {/* Upper Zone: Floating Poster + Metadata + Score Block */}
+        <div className="relative z-10 -mt-12 grid grid-cols-1 gap-5 px-5 pb-5 sm:-mt-16 sm:px-7 md:grid-cols-[auto_1fr_auto] md:items-end md:gap-7">
+          {/* Zone 1: Crisp 2:3 Poster with 3D Hover Tilt & Sheen */}
+          <div
+            className="poster-tilt-wrap shrink-0 justify-self-start"
+            onMouseMove={handlePosterMove}
+            onMouseLeave={handlePosterLeave}
+          >
+            <div
+              ref={posterCardRef}
+              className="poster-tilt relative aspect-[2/3] w-24 overflow-hidden rounded-md border border-[var(--border)] bg-[var(--bg-elevated)] shadow-lg sm:w-32 md:w-36"
+            >
+              {movie.posterPath ? (
+                <Image
+                  src={`${TMDB_POSTER_URL}${movie.posterPath}`}
+                  alt={movie.title}
+                  fill
+                  sizes="(max-width: 640px) 96px, (max-width: 768px) 128px, 144px"
+                  className="object-cover"
+                />
+              ) : (
+                <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-[var(--text-secondary)]">
+                  <Film className="h-7 w-7" strokeWidth={1.4} />
+                  <span className="text-[11px]">No poster</span>
+                </div>
+              )}
+              <div
+                ref={posterSheenRef}
+                className="poster-sheen pointer-events-none absolute inset-0"
+                aria-hidden="true"
+              />
+            </div>
           </div>
 
-          {/* Zone 2: Film Metadata & Editorial Verdict */}
-          <div className="flex min-w-0 flex-col gap-4">
+          {/* Zone 2: Badges, Title & Core Metadata */}
+          <div className="flex min-w-0 flex-col gap-3 md:pb-1">
             <div className="flex flex-wrap items-center gap-2">
               <span
                 className={`inline-flex items-center rounded border px-2.5 py-0.5 text-xs font-semibold ${theme.pill}`}
@@ -214,7 +268,7 @@ export function VerdictCard({
               )}
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <h2 className="text-2xl font-bold leading-tight tracking-tight text-[var(--text-primary)] sm:text-3xl">
                 <Ltr>
                   {movie.title}
@@ -253,40 +307,10 @@ export function VerdictCard({
                 )}
               </div>
             </div>
-
-            <p
-              dir={effectiveEvalDir}
-              className="max-w-2xl text-start text-base font-medium leading-relaxed text-[var(--text-primary)] sm:text-[17px]"
-            >
-              {evaluation.headline}
-            </p>
-
-            {(movie.directors.length > 0 || movie.cast.length > 0) && (
-              <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
-                {movie.directors.length > 0 && (
-                  <div className="inline-flex items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--bg-canvas)]/70 px-2.5 py-1 backdrop-blur-xs">
-                    <span className="text-[var(--text-secondary)]">
-                      {dict.verdict.director}
-                    </span>
-                    <Ltr className="font-medium text-[var(--text-primary)]">
-                      {movie.directors.join(", ")}
-                    </Ltr>
-                  </div>
-                )}
-                {movie.cast.slice(0, 4).map((member) => (
-                  <span
-                    key={member.name}
-                    className="rounded border border-[var(--border)] bg-[var(--bg-canvas)]/55 px-2.5 py-1 text-[var(--text-secondary)] backdrop-blur-xs"
-                  >
-                    <Ltr>{member.name}</Ltr>
-                  </span>
-                ))}
-              </div>
-            )}
           </div>
 
           {/* Zone 3: Editorial Typographic Score Block */}
-          <div className="flex flex-row items-end justify-between gap-5 border-t border-[var(--border)] pt-5 md:min-w-[168px] md:flex-col md:items-end md:justify-center md:border-s md:border-t-0 md:ps-7 md:pt-0">
+          <div className="flex flex-row items-end justify-between gap-5 border-t border-[var(--border)] pt-4 md:min-w-[168px] md:flex-col md:items-end md:justify-end md:border-s md:border-t-0 md:pb-1 md:ps-7 md:pt-0">
             <div className="flex flex-col items-start gap-2 md:w-full md:items-end">
               <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)]">
                 {dict.verdict.compatibilityScore}
@@ -326,6 +350,46 @@ export function VerdictCard({
               <span>{copied ? dict.verdict.copied : dict.verdict.copyVerdict}</span>
             </button>
           </div>
+        </div>
+
+        {/* Ticket-Stub Perforated Divider */}
+        <div className="relative z-10 flex items-center py-1" aria-hidden="true">
+          <span className="ticket-notch pointer-events-none absolute -start-[8px] top-1/2 -translate-y-1/2" />
+          <div className="w-full border-t border-dashed border-[var(--border)]" />
+          <span className="ticket-notch pointer-events-none absolute -end-[8px] top-1/2 -translate-y-1/2" />
+        </div>
+
+        {/* Lower Zone: Editorial Verdict Headline + Credits */}
+        <div className="relative z-10 space-y-3.5 px-5 pb-5 pt-4 sm:px-7 sm:pb-6">
+          <p
+            dir={effectiveEvalDir}
+            className="max-w-3xl text-start text-base font-medium leading-relaxed text-[var(--text-primary)] sm:text-[17px]"
+          >
+            {evaluation.headline}
+          </p>
+
+          {(movie.directors.length > 0 || movie.cast.length > 0) && (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              {movie.directors.length > 0 && (
+                <div className="inline-flex items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--bg-canvas)]/70 px-2.5 py-1">
+                  <span className="text-[var(--text-secondary)]">
+                    {dict.verdict.director}
+                  </span>
+                  <Ltr className="font-medium text-[var(--text-primary)]">
+                    {movie.directors.join(", ")}
+                  </Ltr>
+                </div>
+              )}
+              {movie.cast.slice(0, 4).map((member) => (
+                <span
+                  key={member.name}
+                  className="rounded border border-[var(--border)] bg-[var(--bg-canvas)]/55 px-2.5 py-1 text-[var(--text-secondary)]"
+                >
+                  <Ltr>{member.name}</Ltr>
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -399,11 +463,15 @@ export function VerdictCard({
                   key={`${comp.title}-${idx}`}
                   className="flex flex-col justify-between gap-2.5 rounded-md border border-[var(--border)] bg-[var(--bg-canvas)]/70 p-4"
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <span className="text-sm font-semibold leading-snug text-[var(--text-primary)]">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="min-w-0 flex-1 text-start text-sm font-semibold leading-snug text-[var(--text-primary)]">
                       <Ltr>
                         {comp.title}
-                        {comp.year ? ` (${formatYear(comp.year)})` : ""}
+                        {comp.year && (
+                          <span className="ms-1 font-mono text-xs font-normal text-[var(--text-secondary)] tabular-nums">
+                            ({formatYear(comp.year)})
+                          </span>
+                        )}
                       </Ltr>
                     </span>
                     {comp.userRating !== null && tone && (

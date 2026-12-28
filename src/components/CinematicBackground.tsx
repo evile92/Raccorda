@@ -21,22 +21,22 @@ function CinematicBackgroundComponent({
       aria-hidden="true"
     >
       {/* Layer 1: Top Ambient Projector Glow + Optional Dynamic TMDB Backdrop Bleed */}
-      <div className="backdrop-fade-mask absolute inset-x-0 top-0 h-[520px] overflow-hidden">
-        {/* Default quiet cinema projector beam */}
+      <div className="backdrop-fade-mask absolute inset-x-0 top-0 h-[580px] overflow-hidden">
+        {/* Breathing cinema projector beam */}
         <div
-          className={`projector-glow-light absolute inset-0 transition-opacity duration-700 ease-out motion-reduce:transition-none dark:hidden ${
-            hasBackdrop ? "opacity-30" : "opacity-100"
+          className={`projector-glow-light projector-breathe absolute inset-0 transition-opacity duration-700 ease-out motion-reduce:transition-none dark:hidden ${
+            hasBackdrop ? "opacity-50" : "opacity-100"
           }`}
         />
         <div
-          className={`projector-glow-dark absolute inset-0 hidden transition-opacity duration-700 ease-out motion-reduce:transition-none dark:block ${
-            hasBackdrop ? "opacity-30" : "opacity-100"
+          className={`projector-glow-dark projector-breathe absolute inset-0 hidden transition-opacity duration-700 ease-out motion-reduce:transition-none dark:block ${
+            hasBackdrop ? "opacity-50" : "opacity-100"
           }`}
         />
 
         {/* Dynamic atmospheric movie backdrop bleed */}
         {hasBackdrop && (
-          <div className="absolute inset-0 scale-110 opacity-[0.07] blur-[90px] saturate-90 transition-opacity duration-700 ease-out motion-reduce:transition-none dark:opacity-[0.12]">
+          <div className="absolute inset-0 scale-110 opacity-[0.22] blur-[44px] saturate-125 transition-opacity duration-700 ease-out motion-reduce:transition-none dark:opacity-[0.28]">
             <Image
               key={activeBackdropPath}
               src={`${TMDB_AMBIENT_BACKDROP}${activeBackdropPath}`}
@@ -55,10 +55,12 @@ function CinematicBackgroundComponent({
       <div className="cinema-vignette-dark absolute inset-0 hidden dark:block" />
 
       {/* Layer 3: Static 35mm Film Grain / Archival Paper Fiber Texture */}
-      <div className="film-grain-layer absolute inset-0 opacity-[0.03] mix-blend-multiply dark:opacity-[0.035] dark:mix-blend-overlay" />
+      <div className="film-grain-layer absolute inset-0 opacity-[0.045] mix-blend-multiply dark:opacity-[0.05] dark:mix-blend-overlay" />
 
-      {/* Layer 4: Desktop Vertical Framing Rails */}
+      {/* Layer 4: Desktop Vertical Framing Rails & 35mm Sprocket Strips */}
       <div className="absolute inset-y-0 inset-x-0 mx-auto hidden w-full max-w-6xl border-x border-[var(--border)]/50 lg:block" />
+      <div className="film-sprocket-rail absolute inset-y-0 start-0 hidden border-e border-[var(--border)]/60 xl:block" />
+      <div className="film-sprocket-rail absolute inset-y-0 end-0 hidden border-s border-[var(--border)]/60 xl:block" />
     </div>
   );
 }

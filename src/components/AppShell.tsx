@@ -671,11 +671,16 @@ export function AppShell() {
                 )}
 
                 {activeWorkspaceTab === "check" && (
-                  <div className="flex flex-col gap-6">
+                  <div
+                    className={`flex flex-col ${
+                      activeEvaluation ? "gap-4" : "gap-6"
+                    }`}
+                  >
                     <MovieSearchEvaluator
                       dict={dict}
                       libraryIndex={appState.libraryIndex}
                       isEvaluating={isEvaluating}
+                      isCompact={Boolean(activeEvaluation)}
                       activeMatch={activeMatch}
                       activeMovieTitle={activeMovieTitle}
                       onSelectMovie={handleSelectMovie}

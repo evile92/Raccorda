@@ -92,7 +92,7 @@ export function EvaluationHistory({
                 <button
                   type="button"
                   onClick={() => onSelect(item)}
-                  className="flex min-w-0 flex-1 items-center gap-3.5 text-start"
+                  className="group flex min-w-0 flex-1 items-center gap-3.5 text-start"
                 >
                   <div className="relative aspect-[2/3] w-10 shrink-0 overflow-hidden rounded border border-[var(--border)] bg-[var(--bg-elevated)]">
                     {item.movie.posterPath ? (
@@ -101,13 +101,17 @@ export function EvaluationHistory({
                         alt={item.movie.title}
                         fill
                         sizes="40px"
-                        className="object-cover"
+                        className="object-cover transition-transform duration-300 group-hover:scale-105"
                       />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center text-[var(--text-secondary)]">
                         <Film className="h-4 w-4" strokeWidth={1.4} />
                       </div>
                     )}
+                    <span
+                      className="poster-sheen pointer-events-none absolute inset-0 group-hover:opacity-100"
+                      aria-hidden="true"
+                    />
                   </div>
 
                   <div className="min-w-0 flex-1">

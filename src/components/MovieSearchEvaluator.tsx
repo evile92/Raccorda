@@ -32,6 +32,7 @@ interface MovieSearchEvaluatorProps {
   dict: Dictionary;
   libraryIndex: LocalLibraryIndex;
   isEvaluating: boolean;
+  isCompact?: boolean;
   activeMatch: LibraryMatchStatus | null;
   activeMovieTitle: string | null;
   onSelectMovie: (result: TmdbSearchResult, match: LibraryMatchStatus) => void;
@@ -55,6 +56,7 @@ export function MovieSearchEvaluator({
   dict,
   libraryIndex,
   isEvaluating,
+  isCompact = false,
   activeMatch,
   activeMovieTitle,
   onSelectMovie,
@@ -65,6 +67,7 @@ export function MovieSearchEvaluator({
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [isOpen, setIsOpen] = useState(false);
+  const [stepIndex, setStepIndex] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const shouldSearchRef = useRef(false);
   const apiErrorsRef = useRef(dict.apiErrors);
@@ -74,6 +77,19 @@ export function MovieSearchEvaluator({
     apiErrorsRef.current = dict.apiErrors;
     onApiErrorRef.current = onApiError;
   }, [dict.apiErrors, onApiError]);
+
+  useEffect(() => {
+    if (!isEvaluating) {
+      setStepIndex(0);
+      return;
+    }
+    const stepsCount = dict.search.evaluatingSteps.length;
+    if (stepsCount <= 1) return;
+    const interval = window.setInterval(() => {
+      setStepIndex((prev) => (prev + 1) % stepsCount);
+    }, 2200);
+    return () => window.clearInterval(interval);
+  }, [dict.search.evaluatingSteps.length, isEvaluating]);
 
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
@@ -157,16 +173,26 @@ export function MovieSearchEvaluator({
   };
 
   return (
-    <section className="relative rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] p-5">
-      <ViewfinderCorners />
-      <div className="mb-3.5 space-y-1">
-        <h1 className="text-lg font-semibold tracking-tight text-[var(--text-primary)] sm:text-xl">
-          {dict.search.heading}
-        </h1>
-        <p className="text-xs text-[var(--text-secondary)] sm:text-sm">
-          {dict.search.subheading}
-        </p>
-      </div>
+    <section
+      className={
+        isCompact
+          ? "relative"
+          : "relative rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] p-5"
+      }
+    >
+      {!isCompact && (
+        <>
+          <ViewfinderCorners />
+          <div className="mb-3.5 space-y-1">
+            <h1 className="text-lg font-semibold tracking-tight text-[var(--text-primary)] sm:text-xl">
+              {dict.search.heading}
+            </h1>
+            <p className="text-xs text-[var(--text-secondary)] sm:text-sm">
+              {dict.search.subheading}
+            </p>
+          </div>
+        </>
+      )}
 
       <div ref={containerRef} className="relative">
         <div className="relative flex items-center">
@@ -185,8 +211,16 @@ export function MovieSearchEvaluator({
             onFocus={() => {
               if (results.length > 0 || searchError) setIsOpen(true);
             }}
-            placeholder={dict.search.placeholder}
-            className="w-full rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] py-3 pe-10 ps-10 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/75 focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20"
+            placeholder={
+              isCompact
+                ? dict.search.placeholderCompact
+                : dict.search.placeholder
+            }
+            className={`w-full rounded-md border border-[var(--border)] pe-10 ps-10 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/75 focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20 ${
+              isCompact
+                ? "bg-[var(--bg-surface)] py-2.5 shadow-xs"
+                : "bg-[var(--bg-canvas)] py-3"
+            }`}
             aria-label={dict.search.heading}
             autoComplete="off"
           />
@@ -329,7 +363,8 @@ export function MovieSearchEvaluator({
         )}
       </div>
 
-      {activeMovieTitle &&
+      {(!isCompact || isEvaluating) &&
+        activeMovieTitle &&
         activeMatch &&
         (activeMatch.isWatched || activeMatch.isWatchlisted) && (
           <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
@@ -372,7 +407,7 @@ export function MovieSearchEvaluator({
             <span>{dict.search.evaluating}</span>
           </div>
           <p className="text-xs text-[var(--text-secondary)]">
-            {dict.search.evaluatingHint}
+            {dict.search.evaluatingSteps[stepIndex] ?? dict.search.evaluatingHint}
           </p>
           <div className="flex gap-4">
             <div className="skeleton-shimmer aspect-[2/3] w-20 shrink-0 rounded bg-gradient-to-r from-[var(--bg-surface)] via-[var(--bg-elevated)] to-[var(--bg-surface)]" />

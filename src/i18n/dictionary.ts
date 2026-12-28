@@ -81,10 +81,12 @@ export interface Dictionary {
     heading: string;
     subheading: string;
     placeholder: string;
+    placeholderCompact: string;
     searching: string;
     noResults: string;
     evaluating: string;
     evaluatingHint: string;
+    evaluatingSteps: string[];
     alreadyWatched: string;
     ratedAs: string;
     onWatchlist: string;
@@ -292,10 +294,17 @@ const en: Dictionary = {
     heading: "Check a Movie",
     subheading: "Search any film via TMDB to evaluate fit, friction points, and history matches.",
     placeholder: "Search movie title (e.g., Dune: Part Two, Parasite)...",
+    placeholderCompact: "Search another movie...",
     searching: "Searching TMDB...",
     noResults: "No matching movies found.",
     evaluating: "Evaluating compatibility against your taste...",
     evaluatingHint: "Checking director, tone, pacing, keywords, and your lowest-rated triggers.",
+    evaluatingSteps: [
+      "Inspecting director, tone & pacing...",
+      "Cross-referencing your highest-rated favorites...",
+      "Checking dealbreakers against your lowest ratings...",
+      "Drafting your compatibility verdict...",
+    ],
     alreadyWatched: "Already watched",
     ratedAs: "Rated",
     onWatchlist: "On your watchlist",
@@ -539,10 +548,17 @@ const ar: Dictionary = {
     heading: "افحص فيلماً",
     subheading: "ابحث عن أي فيلم عبر TMDB لمعرفة مدى ملاءمته لذوقك ومقارنته بتاريخ مشاهداتك.",
     placeholder: "ابحث باسم الفيلم (مثال: Dune: Part Two، Parasite)...",
+    placeholderCompact: "ابحث عن فيلم آخر...",
     searching: "جاري البحث في TMDB...",
     noResults: "لم يتم العثور على أفلام مطابقة.",
     evaluating: "جاري تقييم التوافق مع ذوقك...",
     evaluatingHint: "يتم فحص المخرج، النبرة، الإيقاع، الكلمات المفتاحية، ومسببات النفور في تقييماتك المنخفضة.",
+    evaluatingSteps: [
+      "فحص أسلوب المخرج والنبرة والإيقاع...",
+      "مقارنة الفيلم مع أعمالك الأعلى تقييماً...",
+      "التحقق من نقاط النفور في تقييماتك المنخفضة...",
+      "صياغة درجة التوافق والحكم النهائي...",
+    ],
     alreadyWatched: "شاهدته مسبقاً",
     ratedAs: "تقييمك",
     onWatchlist: "في قائمة المشاهدة",
