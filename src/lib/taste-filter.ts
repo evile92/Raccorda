@@ -785,3 +785,104 @@ export function selectRelevantAnchors(
     ...watchedOnly,
   ]).slice(0, 110);
 }
+
+export const MAX_FULL_CATALOG_FILMS = 2500;
+
+interface CatalogTier {
+  label: string;
+  weight: number;
+  entries: RatedMapEntry[];
+  includeExactRating?: boolean;
+}
+
+export function buildCompactRatedCatalog(
+  ratedMap: Record<string, RatedMapEntry>,
+  limit = MAX_FULL_CATALOG_FILMS
+): string {
+  const entries = Object.values(ratedMap ?? {});
+  if (entries.length === 0 || limit <= 0) return "";
+
+  const tiers: CatalogTier[] = [
+    { label: "5.0", weight: 1.4, entries: [] },
+    { label: "4.5", weight: 1.3, entries: [] },
+    { label: "<=2.0", weight: 1.4, entries: [], includeExactRating: true },
+    { label: "4.0", weight: 1.15, entries: [] },
+    { label: "3.5", weight: 0.75, entries: [] },
+    { label: "3.0", weight: 0.75, entries: [] },
+    { label: "2.5", weight: 0.75, entries: [] },
+  ];
+
+  for (const entry of entries) {
+    const snapped = Math.round(entry.rating * 2) / 2;
+    if (snapped >= 5.0) tiers[0].entries.push(entry);
+    else if (snapped === 4.5) tiers[1].entries.push(entry);
+    else if (snapped <= 2.0) tiers[2].entries.push(entry);
+    else if (snapped === 4.0) tiers[3].entries.push(entry);
+    else if (snapped === 3.5) tiers[4].entries.push(entry);
+    else if (snapped === 3.0) tiers[5].entries.push(entry);
+    else tiers[6].entries.push(entry);
+  }
+
+  for (const tier of tiers) {
+    if (tier.includeExactRating) {
+      tier.entries.sort(
+        (a, b) => a.rating - b.rating || a.title.localeCompare(b.title)
+      );
+    } else {
+      tier.entries.sort(
+        (a, b) => (b.year ?? 0) - (a.year ?? 0) || a.title.localeCompare(b.title)
+      );
+    }
+  }
+
+  let selectedByTier: RatedMapEntry[][];
+  if (entries.length <= limit) {
+    selectedByTier = tiers.map((tier) => tier.entries);
+  } else {
+    const totalWeighted = tiers.reduce(
+      (sum, tier) => sum + tier.entries.length * tier.weight,
+      0
+    );
+    const quotas = tiers.map((tier) => {
+      if (tier.entries.length === 0 || totalWeighted === 0) return 0;
+      const raw = Math.floor(
+        ((tier.entries.length * tier.weight) / totalWeighted) * limit
+      );
+      return Math.min(tier.entries.length, raw);
+    });
+    let remaining = limit - quotas.reduce((sum, q) => sum + q, 0);
+    while (remaining > 0) {
+      let allocated = false;
+      for (let i = 0; i < tiers.length && remaining > 0; i++) {
+        if (quotas[i] < tiers[i].entries.length) {
+          quotas[i] += 1;
+          remaining -= 1;
+          allocated = true;
+        }
+      }
+      if (!allocated) break;
+    }
+    selectedByTier = tiers.map((tier, i) =>
+      sampleBalancedByDecade(tier.entries, quotas[i])
+    );
+  }
+
+  const outputOrder = [0, 1, 3, 4, 5, 6, 2]; // 5.0, 4.5, 4.0, 3.5, 3.0, 2.5, <=2.0
+  const lines: string[] = [];
+
+  for (const idx of outputOrder) {
+    const tier = tiers[idx];
+    const items = selectedByTier[idx];
+    if (items.length === 0) continue;
+    const formatted = items.map((entry) => {
+      const base =
+        entry.year !== null && Number.isFinite(entry.year)
+          ? `${entry.title} (${entry.year})`
+          : entry.title;
+      return tier.includeExactRating ? `${base}:${entry.rating}` : base;
+    });
+    lines.push(`${tier.label}: ${formatted.join(", ")}`);
+  }
+
+  return lines.join("\n");
+}

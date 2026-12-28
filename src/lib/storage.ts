@@ -3,6 +3,7 @@ import type {
   SavedEvaluation,
   StoredAppState,
   Theme,
+  UserGeminiModel,
 } from "@/types";
 
 const STORAGE_KEY = "raccorda_state_v1";
@@ -12,6 +13,14 @@ const LEGACY_LANG_KEY = "cinemetric_lang_v1";
 const THEME_KEY = "raccorda_theme_v1";
 const LEGACY_THEME_KEY = "cinemetric_theme_v1";
 const USER_GEMINI_KEY = "raccorda_user_gemini_key_v1";
+const USER_GEMINI_MODEL_KEY = "raccorda_user_gemini_model_v1";
+const DEFAULT_USER_GEMINI_MODEL: UserGeminiModel = "gemini-3.1-flash-lite";
+const ALLOWED_USER_GEMINI_MODELS: readonly UserGeminiModel[] = [
+  "gemini-3.1-flash-lite",
+  "gemini-helium",
+  "gemini-4-hydrogen",
+  "gemini-4-neon",
+];
 const CURRENT_SCHEMA_VERSION = 1;
 const MAX_HISTORY_ITEMS = 25;
 
@@ -171,6 +180,42 @@ export function clearUserGeminiKey(): void {
   if (!canUseStorage()) return;
   try {
     window.localStorage.removeItem(USER_GEMINI_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+export function loadUserGeminiModel(): UserGeminiModel {
+  if (!canUseStorage()) return DEFAULT_USER_GEMINI_MODEL;
+  try {
+    const val = window.localStorage.getItem(USER_GEMINI_MODEL_KEY)?.trim();
+    if (
+      val &&
+      (ALLOWED_USER_GEMINI_MODELS as readonly string[]).includes(val)
+    ) {
+      return val as UserGeminiModel;
+    }
+    return DEFAULT_USER_GEMINI_MODEL;
+  } catch {
+    return DEFAULT_USER_GEMINI_MODEL;
+  }
+}
+
+export function saveUserGeminiModel(model: UserGeminiModel): void {
+  if (!canUseStorage()) return;
+  try {
+    if ((ALLOWED_USER_GEMINI_MODELS as readonly string[]).includes(model)) {
+      window.localStorage.setItem(USER_GEMINI_MODEL_KEY, model);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function clearUserGeminiModel(): void {
+  if (!canUseStorage()) return;
+  try {
+    window.localStorage.removeItem(USER_GEMINI_MODEL_KEY);
   } catch {
     // ignore
   }

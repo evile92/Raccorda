@@ -1,6 +1,11 @@
 export type Lang = "en" | "ar";
 export type Theme = "dark" | "light";
 export type DataSource = "letterboxd" | "imdb" | "google_takeout";
+export type UserGeminiModel =
+  | "gemini-3.1-flash-lite"
+  | "gemini-helium"
+  | "gemini-4-hydrogen"
+  | "gemini-4-neon";
 
 export interface LetterboxdFilmRow {
   title: string;

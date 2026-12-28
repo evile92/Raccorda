@@ -5,6 +5,7 @@ import type {
   EvaluationVerdict,
   Lang,
   ParserErrorCode,
+  UserGeminiModel,
 } from "@/types";
 
 export interface Dictionary {
@@ -181,6 +182,19 @@ export interface Dictionary {
     closeButton: string;
     privacyNote: string;
     getFreeKeyLink: string;
+    modelSectionLabel: string;
+    modelSectionHint: string;
+    tierFree: string;
+    tierFreeOrPaid: string;
+    tierPaid: string;
+    models: Record<
+      UserGeminiModel,
+      {
+        label: string;
+        description: string;
+        tier: "free" | "free_or_paid" | "paid";
+      }
+    >;
   };
 }
 
@@ -464,6 +478,33 @@ const en: Dictionary = {
     privacyNote:
       "Stored only in your browser (localStorage). Sent only with your request and never saved or logged on our server.",
     getFreeKeyLink: "Get a free key from Google AI Studio",
+    modelSectionLabel: "Model Selection",
+    modelSectionHint: "Applies when using your personal Gemini API key.",
+    tierFree: "Free",
+    tierFreeOrPaid: "Free / Paid",
+    tierPaid: "Paid",
+    models: {
+      "gemini-3.1-flash-lite": {
+        label: "Gemini 3.1 Flash-Lite",
+        description: "Fastest response with the highest free daily quota.",
+        tier: "free",
+      },
+      "gemini-helium": {
+        label: "Gemini Helium",
+        description: "Balanced speed and sharper taste analysis on the free tier.",
+        tier: "free",
+      },
+      "gemini-4-hydrogen": {
+        label: "Gemini 4 Hydrogen",
+        description: "Deeper multi-step reasoning for nuanced compatibility calls.",
+        tier: "free_or_paid",
+      },
+      "gemini-4-neon": {
+        label: "Gemini 4 Neon",
+        description: "Highest analytical precision (requires billing in AI Studio).",
+        tier: "paid",
+      },
+    },
   },
 };
 
@@ -747,6 +788,33 @@ const ar: Dictionary = {
     privacyNote:
       "يُحفظ في متصفحك فقط (localStorage). يُرسل مع طلبك فقط ولا يُخزَّن أو يُسجَّل على الخادم أبداً.",
     getFreeKeyLink: "احصل على مفتاح مجاني من Google AI Studio",
+    modelSectionLabel: "اختيار النموذج",
+    modelSectionHint: "يُطبَّق فقط عند استخدام مفتاح Gemini API الشخصي.",
+    tierFree: "مجاني",
+    tierFreeOrPaid: "مجاني / مدفوع",
+    tierPaid: "مدفوع",
+    models: {
+      "gemini-3.1-flash-lite": {
+        label: "Gemini 3.1 Flash-Lite",
+        description: "الأسرع استجابة والأكثر توفيراً للحصة المجانية اليومية.",
+        tier: "free",
+      },
+      "gemini-helium": {
+        label: "Gemini Helium",
+        description: "متوازن بين السرعة ودقة التحليل على الطبقة المجانية.",
+        tier: "free",
+      },
+      "gemini-4-hydrogen": {
+        label: "Gemini 4 Hydrogen",
+        description: "استنتاج أعمق وربط منطقي أفضل لتقييم التوافق بدقة.",
+        tier: "free_or_paid",
+      },
+      "gemini-4-neon": {
+        label: "Gemini 4 Neon",
+        description: "أعلى دقة تحليلية ونقدية (يتطلب تفعيل الفوترة في AI Studio).",
+        tier: "paid",
+      },
+    },
   },
 };
 

@@ -11,9 +11,37 @@ import type {
   TasteProfile,
   TasteSignalPayload,
   TmdbMovieDetails,
+  UserGeminiModel,
 } from "@/types";
 
-const DEFAULT_MODEL = "gemini-3.1-flash-lite";
+export const DEFAULT_MODEL: UserGeminiModel = "gemini-3.1-flash-lite";
+export const ALLOWED_USER_MODELS: readonly UserGeminiModel[] = [
+  "gemini-3.1-flash-lite",
+  "gemini-helium",
+  "gemini-4-hydrogen",
+  "gemini-4-neon",
+];
+
+export function isAllowedUserModel(
+  value: string | null | undefined
+): value is UserGeminiModel {
+  if (!value) return false;
+  return (ALLOWED_USER_MODELS as readonly string[]).includes(value.trim());
+}
+
+function supportsTemperature(model: string): boolean {
+  const lower = model.trim().toLowerCase();
+  if (
+    lower === "gemini-helium" ||
+    lower.startsWith("gemini-4-") ||
+    lower.startsWith("gemini-3.5-") ||
+    lower.startsWith("gemini-3.6-") ||
+    lower.startsWith("gemini-3.8-")
+  ) {
+    return false;
+  }
+  return true;
+}
 
 export class GeminiApiError extends Error {
   readonly code: ApiErrorCode;
@@ -27,8 +55,12 @@ export class GeminiApiError extends Error {
   }
 }
 
-function getClient(overrideApiKey?: string): { ai: GoogleGenAI; model: string } {
-  const apiKey = overrideApiKey?.trim() || process.env.GEMINI_API_KEY?.trim();
+function getClient(
+  overrideApiKey?: string,
+  overrideModel?: UserGeminiModel
+): { ai: GoogleGenAI; model: string } {
+  const trimmedUserKey = overrideApiKey?.trim();
+  const apiKey = trimmedUserKey || process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
     throw new GeminiApiError(
       "MISSING_GEMINI_KEY",
@@ -36,7 +68,10 @@ function getClient(overrideApiKey?: string): { ai: GoogleGenAI; model: string } 
       "GEMINI_API_KEY is not configured on the server."
     );
   }
-  const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
+  const model =
+    trimmedUserKey && isAllowedUserModel(overrideModel)
+      ? overrideModel
+      : process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
   return {
     ai: new GoogleGenAI({ apiKey }),
     model,
@@ -248,10 +283,13 @@ function normalizeVerdict(
 export async function generateTasteProfile(
   payload: TasteSignalPayload,
   lang: Lang,
-  userApiKey?: string
+  userApiKey?: string,
+  userModel?: UserGeminiModel,
+  ratedCatalog?: string
 ): Promise<TasteProfile> {
   const isUserKey = Boolean(userApiKey?.trim());
-  const { ai, model } = getClient(userApiKey);
+  const { ai, model } = getClient(userApiKey, userModel);
+  const trimmedCatalog = ratedCatalog?.trim() ?? "";
 
   const sourceContextDirective =
     payload.sourceType === "google_takeout"
@@ -259,6 +297,10 @@ export async function generateTasteProfile(
       : payload.sourceType === "imdb"
         ? "SOURCE NOTE: This data comes from an IMDb CSV export (original 1-10 ratings normalized to 0.5-5.0 scale). Use imdbTopGenres and imdbTopDirectors as supporting evidence alongside rated films."
         : "";
+
+  const catalogNote = trimmedCatalog
+    ? "When a COMPLETE RATED FILM CATALOG is supplied, analyze patterns across EVERY tier of that full catalog rather than only the highlighted samples."
+    : "";
 
   const systemInstruction = [
     "You are an objective, analytical film critic and taste profiler.",
@@ -269,6 +311,7 @@ export async function generateTasteProfile(
     "Treat 4.0-star films as genuine likes alongside 4.5-5.0 films. Examine 2.5-3.5 films to spot lukewarm patterns (for example: acclaimed or classic slow-paced linear dramas that underperformed relative to their reputation).",
     "Infer dealbreakers strictly from low-rated films (0.5-2.0), thumbsDown items, and critical reviews. Frame each dealbreaker with clear genre/tone context (e.g., distinguishing annoying/badly executed comedy from well-loved nostalgic slapstick, or explicitly noting impatience with slow, linear classic pacing even in prestigious war/historical films), and incorporate explicit preferences stated in review excerpts. If the user has fewer than 5 low-rated/thumbsDown films and no negative reviews, explicitly state low confidence for dealbreakers.",
     "For signatureFilms, choose 5 to 8 real anchor movies from the provided payload ONLY (mix of high and low anchors when available).",
+    catalogNote,
     sourceContextDirective,
     languageDirective(lang),
   ]
@@ -276,7 +319,10 @@ export async function generateTasteProfile(
     .join(" ");
 
   const compactData = JSON.stringify(payload);
-  const prompt = `Build a reusable Cinematic Taste Profile from this filtered Letterboxd data:\n${compactData}\n\nField guidelines:\n- summary: 2-3 sharp sentences defining this viewer's cinematic identity.\n- corePreferences: 4-6 specific patterns (themes, pacing, structure, tone, visual style, eras, directors/regions).\n- dealbreakers: 3-5 specific patterns tied to low ratings/reviews (or clearly state insufficient low-rated evidence).\n- emotionalDrivers: 3-5 concrete qualities they reward most.\n- confidenceLevel: "high" (large rated set + solid low ratings + reviews), "medium" (moderate ratings or sparse reviews), or "low" (very few ratings or almost no low ratings).\n- confidenceReason: 1 short sentence citing the actual sample counts.\n- signatureFilms: 5-8 anchor films strictly from the data above with concise reason.`;
+  const catalogSection = trimmedCatalog
+    ? `\n\nCOMPLETE RATED FILM CATALOG (every rated film in the viewer's library, grouped by star rating):\n${trimmedCatalog}`
+    : "";
+  const prompt = `Build a reusable Cinematic Taste Profile from this filtered Letterboxd data:\n${compactData}${catalogSection}\n\nField guidelines:\n- summary: 2-3 sharp sentences defining this viewer's cinematic identity.\n- corePreferences: 4-6 specific patterns (themes, pacing, structure, tone, visual style, eras, directors/regions).\n- dealbreakers: 3-5 specific patterns tied to low ratings/reviews (or clearly state insufficient low-rated evidence).\n- emotionalDrivers: 3-5 concrete qualities they reward most.\n- confidenceLevel: "high" (large rated set + solid low ratings + reviews), "medium" (moderate ratings or sparse reviews), or "low" (very few ratings or almost no low ratings).\n- confidenceReason: 1 short sentence citing the actual sample counts.\n- signatureFilms: 5-8 anchor films strictly from the data above with concise reason.`;
 
   try {
     const response = await ai.models.generateContent({
@@ -286,7 +332,7 @@ export async function generateTasteProfile(
         systemInstruction,
         responseMimeType: "application/json",
         responseSchema: tasteProfileSchema,
-        temperature: 0.35,
+        ...(supportsTemperature(model) ? { temperature: 0.35 } : {}),
       },
     });
 
@@ -350,13 +396,18 @@ export async function evaluateMovieCompatibility(
   profile: TasteProfile,
   anchors: AnchorFilm[],
   lang: Lang,
-  userApiKey?: string
+  userApiKey?: string,
+  userModel?: UserGeminiModel,
+  ratedCatalog?: string
 ): Promise<MovieEvaluation> {
   const isUserKey = Boolean(userApiKey?.trim());
-  const { ai, model } = getClient(userApiKey);
+  const { ai, model } = getClient(userApiKey, userModel);
+  const trimmedCatalog = ratedCatalog?.trim() ?? "";
 
   const isBinaryOnlyAnchors =
-    anchors.length > 0 && anchors.every((a) => a.rating === null);
+    !trimmedCatalog &&
+    anchors.length > 0 &&
+    anchors.every((a) => a.rating === null);
   const binaryAnchorNote = isBinaryOnlyAnchors
     ? "NOTE: User history anchors come from binary Thumbs Up / Thumbs Down feedback (no numerical star ratings). Leave userRating as null in historyComparisons and describe whether the user liked or disliked each anchor."
     : "";
@@ -367,22 +418,26 @@ export async function evaluateMovieCompatibility(
     "1. NEVER flatter the user or force-justify watching the movie just because it is famous, critically acclaimed, or popular.",
     "2. Actively search for friction points, tonal clashes, pacing mismatches, indulgence, sentimentality, or genre tropes that align with the user's dealbreakers and lowest-rated movies.",
     "3. IN-GENRE / IN-LANE CALIBRATION: Judge the target movie against the viewer's proven history in the SAME genre, tone, and viewing mood. NEVER penalize a lighthearted family/slapstick comedy, animation, or escapist film for lacking the moral weight, realism, or psychological depth of the viewer's favorite heavy dramas.",
-    "4. PACING, STYLE & CREATOR TRACK RECORD OVER SURFACE GENRE LABELS: Do NOT inflate a score solely because a movie shares a broad genre label (like 'War', 'History', or 'Drama') or critical prestige with a favorite. Weigh actual pacing, narrative style (slow/linear vs. high-momentum/twist-driven), era affinity, and whether the movie's directors or writers are behind other films in userAnchors (e.g., a writer of a 5.0-rated comedy is a strong positive signal; a director whose acclaimed film only received 3.0 is a caution signal).",
+    "4. PACING, STYLE & CREATOR TRACK RECORD OVER SURFACE GENRE LABELS: Do NOT inflate a score solely because a movie shares a broad genre label (like 'War', 'History', or 'Drama') or critical prestige with a favorite. Weigh actual pacing, narrative style (slow/linear vs. high-momentum/twist-driven), era affinity, and whether the movie's directors or writers are behind other films in completeRatedCatalog or userAnchors (e.g., a writer of a 5.0-rated comedy is a strong positive signal; a director whose acclaimed film only received 3.0 is a caution signal).",
     "5. SCORING RUBRIC (compute mentally before assigning compatibilityScore — DO NOT cluster scores in the safe 65-75 range):",
     "   - Thematic, tonal & entertainment alignment within the movie's own lane (corePreferences and emotionalDrivers): 35%",
     "   - Pacing, runtime, narrative structure, and era fit: 30%",
-    "   - Creative sensibility (director, writers, regional cinema affinity, and track record in userAnchors): 15%",
+    "   - Creative sensibility (director, writers, regional cinema affinity, and track record in completeRatedCatalog or userAnchors): 15%",
     "   - Dealbreaker collision penalty: deduct heavily (up to -40 points) ONLY when the movie clearly collides with proven dislikes within its own lane OR triggers a universal pacing/structural dealbreaker the viewer consistently penalizes — NEVER merely because a fun/escapist film lacks dramatic seriousness (remaining 20% = clean baseline with no major friction).",
     "6. If the movie is a poor match for this specific viewer, score it honestly low (below 45) and explain plainly why they should skip it.",
     "7. Strict score-verdict alignment: 80-100 = strong_match, 60-79 = worth_watching, 40-59 = mixed_risk, 0-39 = likely_skip.",
     "8. ANTI-HALLUCINATION / METADATA-FIRST RULE: If the movie is recent, obscure, or you are not certain about its specifics, rely STRICTLY on the supplied TMDB metadata (overview, keywords, genres, directors, writers, runtimeMinutes, productionCountries, tagline). Do NOT invent plot beats, pacing claims, or ending twists not supported by certainty or the metadata.",
-    "9. In historyComparisons, reference ONLY films that actually appear in the provided userAnchors list, preserving their exact userRating.",
+    "9. In historyComparisons, reference ONLY films that actually appear in the provided completeRatedCatalog or userAnchors, preserving their exact title, year, and userRating.",
     "10. Keep every bullet concrete, tied to actual movie traits vs actual taste evidence.",
     binaryAnchorNote,
     languageDirective(lang),
   ]
     .filter(Boolean)
     .join(" ");
+
+  const highlightedAnchors = trimmedCatalog
+    ? anchors.filter((a) => a.source === "favorite" || a.source === "rewatch")
+    : anchors;
 
   const inputBundle = {
     movie: {
@@ -409,12 +464,13 @@ export async function evaluateMovieCompatibility(
       emotionalDrivers: profile.emotionalDrivers,
       confidenceLevel: profile.confidenceLevel,
     },
-    userAnchors: anchors,
+    ...(trimmedCatalog ? { completeRatedCatalog: trimmedCatalog } : {}),
+    userAnchors: highlightedAnchors,
   };
 
   const prompt = `Evaluate whether this specific viewer will genuinely enjoy the target movie. Be skeptical, fair, and brutally honest:\n${JSON.stringify(
     inputBundle
-  )}\n\nOutput requirements:\n- compatibilityScore: integer 0-100 aligned strictly with verdict.\n- verdict: one of "strong_match", "worth_watching", "mixed_risk", "likely_skip".\n- headline: one sharp, direct verdict sentence.\n- whyItMatches: 2-4 concrete bullet points linking specific movie elements to proven likes.\n- potentialDealbreakers: 2-4 concrete bullet points identifying specific risks, flaws, or mismatches tied to proven dislikes.\n- historyComparisons: 2-4 direct comparisons strictly using titles from userAnchors (include exact title, year, userRating, and why it's relevant).\n- bestMoodToWatch: 1 concise practical note on when/how this film lands best (or why to skip).`;
+  )}\n\nOutput requirements:\n- compatibilityScore: integer 0-100 aligned strictly with verdict.\n- verdict: one of "strong_match", "worth_watching", "mixed_risk", "likely_skip".\n- headline: one sharp, direct verdict sentence.\n- whyItMatches: 2-4 concrete bullet points linking specific movie elements to proven likes.\n- potentialDealbreakers: 2-4 concrete bullet points identifying specific risks, flaws, or mismatches tied to proven dislikes.\n- historyComparisons: 2-4 direct comparisons strictly using titles from completeRatedCatalog or userAnchors (include exact title, year, userRating, and why it's relevant).\n- bestMoodToWatch: 1 concise practical note on when/how this film lands best (or why to skip).`;
 
   try {
     const response = await ai.models.generateContent({
@@ -424,7 +480,7 @@ export async function evaluateMovieCompatibility(
         systemInstruction,
         responseMimeType: "application/json",
         responseSchema: movieEvaluationSchema,
-        temperature: 0.3,
+        ...(supportsTemperature(model) ? { temperature: 0.3 } : {}),
       },
     });
 

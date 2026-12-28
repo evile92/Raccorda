@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { evaluateMovieCompatibility, GeminiApiError } from "@/lib/gemini";
+import {
+  evaluateMovieCompatibility,
+  GeminiApiError,
+  isAllowedUserModel,
+} from "@/lib/gemini";
 import { checkRateLimit, consumeRateLimit } from "@/lib/rate-limit";
 import type {
   AnchorFilm,
@@ -9,11 +13,14 @@ import type {
   TmdbMovieDetails,
 } from "@/types";
 
+const MAX_RATED_CATALOG_CHARS = 120_000;
+
 interface EvaluateMovieRequestBody {
   movie?: TmdbMovieDetails;
   profile?: TasteProfile;
   anchors?: AnchorFilm[];
   lang?: Lang;
+  ratedCatalog?: string;
 }
 
 export async function POST(request: NextRequest) {
@@ -31,6 +38,10 @@ export async function POST(request: NextRequest) {
   const lang: Lang = body.lang === "ar" ? "ar" : "en";
   const { movie, profile } = body;
   const anchors = Array.isArray(body.anchors) ? body.anchors.slice(0, 120) : [];
+  const ratedCatalog =
+    typeof body.ratedCatalog === "string"
+      ? body.ratedCatalog.slice(0, MAX_RATED_CATALOG_CHARS)
+      : undefined;
 
   if (
     !movie ||
@@ -47,6 +58,9 @@ export async function POST(request: NextRequest) {
   }
 
   const userApiKey = request.headers.get("x-gemini-api-key")?.trim() || undefined;
+  const rawUserModel = request.headers.get("x-gemini-model")?.trim();
+  const userModel =
+    userApiKey && isAllowedUserModel(rawUserModel) ? rawUserModel : undefined;
 
   if (!userApiKey) {
     const { allowed, quota } = await checkRateLimit(request, "evaluate");
@@ -66,7 +80,9 @@ export async function POST(request: NextRequest) {
       profile,
       anchors,
       lang,
-      userApiKey
+      userApiKey,
+      userModel,
+      ratedCatalog
     );
     if (!userApiKey) {
       const quota = await consumeRateLimit(request, "evaluate");

@@ -17,17 +17,21 @@ import { formatYear } from "@/i18n/format";
 import {
   clearAppState,
   clearUserGeminiKey,
+  clearUserGeminiModel,
   loadAppState,
   loadSavedLang,
   loadSavedTheme,
   loadUserGeminiKey,
+  loadUserGeminiModel,
   saveAppState,
   saveLang,
   saveTheme,
   saveUserGeminiKey,
+  saveUserGeminiModel,
   upsertEvaluationHistory,
 } from "@/lib/storage";
 import {
+  buildCompactRatedCatalog,
   lookupMovieInLibrary,
   selectRelevantAnchors,
   type BuiltTasteArtifacts,
@@ -44,6 +48,7 @@ import type {
   TmdbMovieDetails,
   TmdbSearchResult,
   MovieEvaluation,
+  UserGeminiModel,
 } from "@/types";
 
 interface PendingUpload {
@@ -74,6 +79,9 @@ export function AppShell() {
   const [activeMovieTitle, setActiveMovieTitle] = useState<string | null>(null);
 
   const [userGeminiKey, setUserGeminiKey] = useState("");
+  const [userGeminiModel, setUserGeminiModel] = useState<UserGeminiModel>(
+    "gemini-3.1-flash-lite"
+  );
   const [quotaStatus, setQuotaStatus] = useState<QuotaStatus | null>(null);
   const [apiKeyModalOpen, setApiKeyModalOpen] = useState(false);
   const [apiKeyLimitTriggered, setApiKeyLimitTriggered] = useState(false);
@@ -93,10 +101,11 @@ export function AppShell() {
       return {
         "Content-Type": "application/json",
         "x-gemini-api-key": trimmed,
+        "x-gemini-model": userGeminiModel,
       };
     }
     return { "Content-Type": "application/json" };
-  }, [userGeminiKey]);
+  }, [userGeminiKey, userGeminiModel]);
 
   const fetchQuotaStatus = useCallback(async () => {
     try {
@@ -121,8 +130,10 @@ export function AppShell() {
     const savedTheme = loadSavedTheme();
     const savedState = loadAppState();
     const savedUserKey = loadUserGeminiKey();
+    const savedUserModel = loadUserGeminiModel();
     setLang(savedLang);
     setUserGeminiKey(savedUserKey);
+    setUserGeminiModel(savedUserModel);
     void fetchQuotaStatus();
 
     const mediaQuery =
@@ -215,12 +226,16 @@ export function AppShell() {
       setBusyStage("analyzing");
       setUploadError(null);
       try {
+        const ratedCatalog = buildCompactRatedCatalog(
+          upload.artifacts.libraryIndex.ratedMap
+        );
         const res = await fetch("/api/analyze-taste", {
           method: "POST",
           headers: buildAiHeaders(),
           body: JSON.stringify({
             payload: upload.artifacts.signalPayload,
             lang: targetLang,
+            ...(ratedCatalog ? { ratedCatalog } : {}),
           }),
         });
         const data = (await res.json()) as {
@@ -299,12 +314,16 @@ export function AppShell() {
       setIsRegenerating(true);
       setDashboardError(null);
       try {
+        const ratedCatalog = buildCompactRatedCatalog(
+          appState.libraryIndex.ratedMap
+        );
         const res = await fetch("/api/analyze-taste", {
           method: "POST",
           headers: buildAiHeaders(),
           body: JSON.stringify({
             payload: appState.signalPayload,
             lang: targetLang,
+            ...(ratedCatalog ? { ratedCatalog } : {}),
           }),
         });
         const data = (await res.json()) as {
@@ -383,6 +402,7 @@ export function AppShell() {
 
     const movieToEvaluate = activeEvaluation.movie;
     const anchors = selectRelevantAnchors(appState.libraryIndex, movieToEvaluate);
+    const ratedCatalog = buildCompactRatedCatalog(appState.libraryIndex.ratedMap);
     inFlightEvalKeyRef.current = evalKey;
     setIsEvaluating(true);
     setDashboardError(null);
@@ -397,6 +417,7 @@ export function AppShell() {
             profile: profileForEval,
             anchors,
             lang,
+            ...(ratedCatalog ? { ratedCatalog } : {}),
           }),
         });
         const evalData = (await evalRes.json()) as {
@@ -481,6 +502,9 @@ export function AppShell() {
         setActiveMovieTitle(movie.title);
 
         const anchors = selectRelevantAnchors(appState.libraryIndex, movie);
+        const ratedCatalog = buildCompactRatedCatalog(
+          appState.libraryIndex.ratedMap
+        );
         const evalRes = await fetch("/api/evaluate-movie", {
           method: "POST",
           headers: buildAiHeaders(),
@@ -489,6 +513,7 @@ export function AppShell() {
             profile: activeProfile,
             anchors,
             lang,
+            ...(ratedCatalog ? { ratedCatalog } : {}),
           }),
         });
         const evalData = (await evalRes.json()) as {
@@ -622,13 +647,24 @@ export function AppShell() {
 
   const handleRemoveUserKey = useCallback(() => {
     clearUserGeminiKey();
+    clearUserGeminiModel();
     setUserGeminiKey("");
+    setUserGeminiModel("gemini-3.1-flash-lite");
     failedProfileLangsRef.current.clear();
     failedEvalKeysRef.current.clear();
     setDashboardError(null);
     setUploadError(null);
     void fetchQuotaStatus();
   }, [fetchQuotaStatus]);
+
+  const handleSelectUserModel = useCallback((nextModel: UserGeminiModel) => {
+    saveUserGeminiModel(nextModel);
+    setUserGeminiModel(nextModel);
+    failedProfileLangsRef.current.clear();
+    failedEvalKeysRef.current.clear();
+    setDashboardError(null);
+    setUploadError(null);
+  }, []);
 
   const showOnboarding = !appState || !activeProfile || showUploader;
 
@@ -670,11 +706,13 @@ export function AppShell() {
         open={apiKeyModalOpen}
         limitReached={apiKeyLimitTriggered}
         userKey={userGeminiKey}
+        selectedModel={userGeminiModel}
         quota={quotaStatus}
         dict={dict}
         onClose={() => setApiKeyModalOpen(false)}
         onSaveKey={handleSaveUserKey}
         onRemoveKey={handleRemoveUserKey}
+        onSelectModel={handleSelectUserModel}
       />
 
       <main className="relative z-10 flex-1">

@@ -1,11 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GeminiApiError, generateTasteProfile } from "@/lib/gemini";
+import {
+  GeminiApiError,
+  generateTasteProfile,
+  isAllowedUserModel,
+} from "@/lib/gemini";
 import { checkRateLimit, consumeRateLimit } from "@/lib/rate-limit";
 import type { ApiErrorResponse, Lang, TasteSignalPayload } from "@/types";
+
+const MAX_RATED_CATALOG_CHARS = 120_000;
 
 interface AnalyzeTasteRequestBody {
   payload?: TasteSignalPayload;
   lang?: Lang;
+  ratedCatalog?: string;
 }
 
 export async function POST(request: NextRequest) {
@@ -22,6 +29,10 @@ export async function POST(request: NextRequest) {
 
   const lang: Lang = body.lang === "ar" ? "ar" : "en";
   const payload = body.payload;
+  const ratedCatalog =
+    typeof body.ratedCatalog === "string"
+      ? body.ratedCatalog.slice(0, MAX_RATED_CATALOG_CHARS)
+      : undefined;
 
   if (
     !payload ||
@@ -38,6 +49,9 @@ export async function POST(request: NextRequest) {
   }
 
   const userApiKey = request.headers.get("x-gemini-api-key")?.trim() || undefined;
+  const rawUserModel = request.headers.get("x-gemini-model")?.trim();
+  const userModel =
+    userApiKey && isAllowedUserModel(rawUserModel) ? rawUserModel : undefined;
 
   if (!userApiKey) {
     const { allowed, quota } = await checkRateLimit(request, "analyze");
@@ -52,7 +66,13 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const profile = await generateTasteProfile(payload, lang, userApiKey);
+    const profile = await generateTasteProfile(
+      payload,
+      lang,
+      userApiKey,
+      userModel,
+      ratedCatalog
+    );
     if (!userApiKey) {
       const quota = await consumeRateLimit(request, "analyze");
       return NextResponse.json({ profile, quota });
