@@ -5,6 +5,7 @@ import { AlertCircle, Clock, Film, Fingerprint } from "lucide-react";
 import { Ltr } from "@/components/BidiText";
 import { CinematicBackground } from "@/components/CinematicBackground";
 import { EvaluationHistory } from "@/components/EvaluationHistory";
+import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { MovieSearchEvaluator } from "@/components/MovieSearchEvaluator";
 import { OnboardingUpload } from "@/components/OnboardingUpload";
@@ -725,16 +726,7 @@ export function AppShell() {
         )}
       </main>
 
-      <footer className="relative z-10 mt-auto border-t border-[var(--border)] bg-[var(--bg-canvas)]/90">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-5 text-xs text-[var(--text-secondary)] sm:flex-row sm:px-6">
-          <span className="font-medium text-[var(--text-primary)]">
-            {dict.appName}
-          </span>
-          <Ltr className="text-center text-[11px] sm:text-end">
-            {dict.tmdbAttribution}
-          </Ltr>
-        </div>
-      </footer>
+      <Footer dict={dict} />
     </div>
   );
 }

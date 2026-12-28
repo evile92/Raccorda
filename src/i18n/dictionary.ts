@@ -25,6 +25,15 @@ export interface Dictionary {
   switchToDark: string;
   privacyBadge: string;
   tmdbAttribution: string;
+  footer: {
+    developedBy: string;
+    toolsHeading: string;
+    subtitleStudioName: string;
+    subtitleStudioDesc: string;
+    cineHarvestName: string;
+    cineHarvestDesc: string;
+    githubLabel: string;
+  };
   onboarding: {
     eyebrow: string;
     title: string;
@@ -168,6 +177,17 @@ const en: Dictionary = {
   switchToDark: "Switch to dark mode",
   privacyBadge: "Parsed 100% locally in your browser — raw ZIP files never leave your device.",
   tmdbAttribution: "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+  footer: {
+    developedBy: "Developed by",
+    toolsHeading: "Cinema Tools",
+    subtitleStudioName: "Subtitle Studio",
+    subtitleStudioDesc:
+      "Translate movie and TV subtitle files with deep understanding of story and dialogue.",
+    cineHarvestName: "CineHarvest",
+    cineHarvestDesc:
+      "Automate extracting movie and TV series titles from public and private Google Collections.",
+    githubLabel: "GitHub",
+  },
   onboarding: {
     eyebrow: "Local-First Film Analysis",
     title: "Decode your film taste before your next watch",
@@ -404,6 +424,17 @@ const ar: Dictionary = {
   switchToDark: "التبديل إلى الوضع الداكن",
   privacyBadge: "تتم معالجة الملف محلياً بالكامل داخل متصفحك — لا يتم رفع ملف ZIP إلى أي خادم.",
   tmdbAttribution: "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+  footer: {
+    developedBy: "تطوير",
+    toolsHeading: "أدوات سينمائية مفيدة",
+    subtitleStudioName: "Subtitle Studio",
+    subtitleStudioDesc:
+      "ترجم ملفات ترجمة الأفلام والمسلسلات بفهم عميق للقصة والحوار.",
+    cineHarvestName: "CineHarvest",
+    cineHarvestDesc:
+      "أداة لاستخراج عناوين الأفلام والمسلسلات تلقائياً من قوائم Google Collections وقوائم المشاهدة.",
+    githubLabel: "GitHub",
+  },
   onboarding: {
     eyebrow: "تحليل سينمائي محلي وآمن",
     title: "اكتشف ذوقك السينمائي قبل اختيار فيلمك القادم",
