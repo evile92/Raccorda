@@ -241,8 +241,8 @@ export interface MovieEvaluation {
   compatibilityScore: number;
   verdict: EvaluationVerdict;
   headline: string;
-  whyItMatches: string[];
-  potentialDealbreakers: string[];
+  whyItMatches: TastePatternEntry[];
+  potentialDealbreakers: TastePatternEntry[];
   historyComparisons: HistoryComparison[];
   bestMoodToWatch: string;
 }

@@ -196,11 +196,11 @@ const movieEvaluationSchema: Schema = {
     headline: { type: Type.STRING },
     whyItMatches: {
       type: Type.ARRAY,
-      items: { type: Type.STRING },
+      items: tastePatternItemSchema,
     },
     potentialDealbreakers: {
       type: Type.ARRAY,
-      items: { type: Type.STRING },
+      items: tastePatternItemSchema,
     },
     historyComparisons: {
       type: Type.ARRAY,
@@ -227,20 +227,6 @@ const movieEvaluationSchema: Schema = {
     "bestMoodToWatch",
   ],
 };
-
-function isStringArray(value: unknown): value is string[] {
-  return (
-    Array.isArray(value) && value.every((item) => typeof item === "string")
-  );
-}
-
-function cleanStringList(value: unknown, max: number): string[] {
-  if (!isStringArray(value)) return [];
-  return value
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0)
-    .slice(0, max);
-}
 
 const TRAILING_YEAR_RE = /\s*\((?:19|20)\d{2}\)\s*$/;
 
@@ -562,7 +548,7 @@ export async function evaluateMovieCompatibility(
 
   const prompt = `Evaluate whether this specific viewer will genuinely enjoy the target movie. Be skeptical, fair, and brutally honest:\n${JSON.stringify(
     inputBundle
-  )}\n\nOutput requirements:\n- compatibilityScore: integer 0-100 aligned strictly with verdict.\n- verdict: one of "strong_match", "worth_watching", "mixed_risk", "likely_skip".\n- headline: one sharp, direct verdict sentence.\n- whyItMatches: 2-4 concrete bullet points linking specific movie elements to proven likes.\n- potentialDealbreakers: 2-4 concrete bullet points identifying specific risks, flaws, or mismatches tied to proven dislikes.\n- historyComparisons: 2-4 direct comparisons strictly using titles from completeRatedCatalog or userAnchors (include exact title, year, userRating, and why it's relevant).\n- bestMoodToWatch: 1 concise practical note on when/how this film lands best (or why to skip).`;
+  )}\n\nOutput requirements:\n- compatibilityScore: integer 0-100 aligned strictly with verdict.\n- verdict: one of "strong_match", "worth_watching", "mixed_risk", "likely_skip".\n- headline: one sharp, direct verdict sentence.\n- whyItMatches: 2-4 structured objects { heading, description, films } linking specific movie elements to proven likes.\n- potentialDealbreakers: 2-4 structured objects { heading, description, films } identifying specific risks, flaws, or mismatches tied to proven dislikes.\n- Rules for every object in whyItMatches and potentialDealbreakers:\n  * heading: short, sharp 2-5 word label in the output language (no trailing colon).\n  * description: 1-2 concise sentences explaining the point in the output language — do NOT list film titles, years, or star ratings inline inside description.\n  * films: 0-5 supporting example films strictly from completeRatedCatalog or userAnchors using exact original Latin title (without release year appended) and exact numeric rating (0.5-5.0, or null if unrated/binary); use [] when a point has no specific reference film.\n- historyComparisons: 2-4 direct comparisons strictly using titles from completeRatedCatalog or userAnchors (include exact title, year, userRating, and why it's relevant).\n- bestMoodToWatch: 1 concise practical note on when/how this film lands best (or why to skip).`;
 
   try {
     const response = await ai.models.generateContent({
@@ -626,8 +612,8 @@ export async function evaluateMovieCompatibility(
       compatibilityScore,
       verdict: normalizeVerdict(data.verdict, compatibilityScore),
       headline,
-      whyItMatches: cleanStringList(data.whyItMatches, 4),
-      potentialDealbreakers: cleanStringList(data.potentialDealbreakers, 4),
+      whyItMatches: cleanTastePatternList(data.whyItMatches, 4),
+      potentialDealbreakers: cleanTastePatternList(data.potentialDealbreakers, 4),
       historyComparisons,
       bestMoodToWatch:
         typeof data.bestMoodToWatch === "string"

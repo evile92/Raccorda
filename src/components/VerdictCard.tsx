@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Bookmark,
@@ -14,10 +14,11 @@ import {
   History,
   Star,
 } from "lucide-react";
-import { Ltr } from "@/components/BidiText";
+import { BidiProse, Ltr } from "@/components/BidiText";
 import { ViewfinderCorners } from "@/components/CinematicBackground";
 import type { Dictionary } from "@/i18n/dictionary";
 import {
+  formatInt,
   formatRating,
   formatRuntime,
   formatScore,
@@ -25,11 +26,13 @@ import {
   getRatingSemanticTone,
   type RatingSemanticTone,
 } from "@/i18n/format";
+import { normalizeTasteItem, type ParsedTasteItem } from "@/lib/taste-format";
 import type {
   EvaluationVerdict,
   Lang,
   LibraryMatchStatus,
   MovieEvaluation,
+  TastePatternEntry,
   TmdbMovieDetails,
 } from "@/types";
 
@@ -89,6 +92,22 @@ function getRatingBadgeClasses(tone: RatingSemanticTone): string {
   }
 }
 
+function formatPatternForCopy(entry: TastePatternEntry): string {
+  const item = normalizeTasteItem(entry);
+  const headingPart = item.heading ? `${item.heading}: ` : "";
+  const filmsPart =
+    item.films.length > 0
+      ? ` (${item.films
+          .map((film) =>
+            film.rating !== null
+              ? `${film.title} ${formatRating(film.rating)}`
+              : film.title
+          )
+          .join(", ")})`
+      : "";
+  return `${headingPart}${item.body}${filmsPart}`.trim();
+}
+
 export function VerdictCard({
   movie,
   evaluation,
@@ -103,6 +122,14 @@ export function VerdictCard({
   const theme = getVerdictTheme(evaluation.verdict);
   const clamped = Math.max(0, Math.min(100, evaluation.compatibilityScore));
   const effectiveEvalDir = (evaluationLang ?? lang) === "ar" ? "rtl" : "ltr";
+  const parsedMatches = useMemo(
+    () => evaluation.whyItMatches.map(normalizeTasteItem),
+    [evaluation.whyItMatches]
+  );
+  const parsedDealbreakers = useMemo(
+    () => evaluation.potentialDealbreakers.map(normalizeTasteItem),
+    [evaluation.potentialDealbreakers]
+  );
   const comparisonGridCols =
     evaluation.historyComparisons.length === 2
       ? "grid-cols-1 md:grid-cols-2"
@@ -143,10 +170,12 @@ export function VerdictCard({
       evaluation.headline,
       "",
       `${dict.verdict.whyItMatches}:`,
-      ...evaluation.whyItMatches.map((b) => `- ${b}`),
+      ...evaluation.whyItMatches.map((b) => `- ${formatPatternForCopy(b)}`),
       "",
       `${dict.verdict.potentialDealbreakers}:`,
-      ...evaluation.potentialDealbreakers.map((b) => `- ${b}`),
+      ...evaluation.potentialDealbreakers.map(
+        (b) => `- ${formatPatternForCopy(b)}`
+      ),
     ];
     try {
       await navigator.clipboard.writeText(lines.join("\n"));
@@ -365,7 +394,7 @@ export function VerdictCard({
             dir={effectiveEvalDir}
             className="max-w-3xl text-start text-base font-medium leading-relaxed text-[var(--text-primary)] sm:text-[17px]"
           >
-            {evaluation.headline}
+            <BidiProse text={evaluation.headline} dir={effectiveEvalDir} />
           </p>
 
           {(movie.directors.length > 0 || movie.cast.length > 0) && (
@@ -395,47 +424,19 @@ export function VerdictCard({
 
       {/* Why It Matches vs Potential Dealbreakers */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <section className="space-y-3 rounded-lg border border-[#5B9A68]/30 bg-gradient-to-b from-[#5B9A68]/[0.06] via-[#5B9A68]/[0.03] to-[var(--bg-surface)] p-5 dark:border-[#5B9A68]/35 dark:from-[#5B9A68]/[0.11] dark:via-[#5B9A68]/[0.055] dark:to-[#151513]">
-          <div className="flex items-center gap-2 text-sm font-semibold text-[#3f754a] dark:text-[#7db989]">
-            <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.7} />
-            <h3>{dict.verdict.whyItMatches}</h3>
-          </div>
-          <ul
-            dir={effectiveEvalDir}
-            className="space-y-2.5 text-start text-sm leading-relaxed text-[var(--text-primary)]"
-          >
-            {evaluation.whyItMatches.map((item, idx) => (
-              <li key={idx} className="flex items-start gap-2.5">
-                <span className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#5B9A68]" />
-                <span className="min-w-0 flex-1">{item}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="space-y-3 rounded-lg border border-[#B84A46]/30 bg-gradient-to-b from-[#B84A46]/[0.06] via-[#B84A46]/[0.03] to-[var(--bg-surface)] p-5 dark:border-[#B84A46]/35 dark:from-[#B84A46]/[0.11] dark:via-[#B84A46]/[0.055] dark:to-[#151513]">
-          <div className="flex items-center gap-2 text-sm font-semibold text-[#913330] dark:text-[#de827f]">
-            <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.7} />
-            <h3>{dict.verdict.potentialDealbreakers}</h3>
-          </div>
-          {evaluation.potentialDealbreakers.length === 0 ? (
-            <p className="text-xs text-[var(--text-secondary)]">
-              {dict.verdict.noDealbreakersNote}
-            </p>
-          ) : (
-            <ul
-              dir={effectiveEvalDir}
-              className="space-y-2.5 text-start text-sm leading-relaxed text-[var(--text-primary)]"
-            >
-              {evaluation.potentialDealbreakers.map((item, idx) => (
-                <li key={idx} className="flex items-start gap-2.5">
-                  <span className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#B84A46]" />
-                  <span className="min-w-0 flex-1">{item}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        <VerdictPointsCard
+          kind="positive"
+          title={dict.verdict.whyItMatches}
+          items={parsedMatches}
+          dir={effectiveEvalDir}
+        />
+        <VerdictPointsCard
+          kind="risk"
+          title={dict.verdict.potentialDealbreakers}
+          items={parsedDealbreakers}
+          emptyNote={dict.verdict.noDealbreakersNote}
+          dir={effectiveEvalDir}
+        />
       </div>
 
       {/* Compared to Your History */}
@@ -488,7 +489,7 @@ export function VerdictCard({
                     dir={effectiveEvalDir}
                     className="text-start text-xs leading-relaxed text-[var(--text-secondary)]"
                   >
-                    {comp.comparison}
+                    <BidiProse text={comp.comparison} dir={effectiveEvalDir} />
                   </p>
                 </div>
               );
@@ -508,10 +509,122 @@ export function VerdictCard({
             <strong className="font-semibold text-[var(--text-primary)]">
               {dict.verdict.bestMoodToWatch}:
             </strong>{" "}
-            <span dir={effectiveEvalDir}>{evaluation.bestMoodToWatch}</span>
+            <span dir={effectiveEvalDir}>
+              <BidiProse
+                text={evaluation.bestMoodToWatch}
+                dir={effectiveEvalDir}
+              />
+            </span>
           </p>
         </div>
       )}
     </article>
+  );
+}
+
+function VerdictPointsCard({
+  kind,
+  title,
+  items,
+  emptyNote,
+  dir,
+}: {
+  kind: "positive" | "risk";
+  title: string;
+  items: ParsedTasteItem[];
+  emptyNote?: string;
+  dir: "rtl" | "ltr";
+}) {
+  const isPositive = kind === "positive";
+  const cardClasses = isPositive
+    ? "border-[#5B9A68]/30 bg-gradient-to-b from-[#5B9A68]/[0.06] via-[#5B9A68]/[0.03] to-[var(--bg-surface)] dark:border-[#5B9A68]/35 dark:from-[#5B9A68]/[0.11] dark:via-[#5B9A68]/[0.055] dark:to-[#151513]"
+    : "border-[#B84A46]/30 bg-gradient-to-b from-[#B84A46]/[0.06] via-[#B84A46]/[0.03] to-[var(--bg-surface)] dark:border-[#B84A46]/35 dark:from-[#B84A46]/[0.11] dark:via-[#B84A46]/[0.055] dark:to-[#151513]";
+  const headerDivider = isPositive
+    ? "border-[#5B9A68]/20"
+    : "border-[#B84A46]/20";
+  const listDivider = isPositive
+    ? "divide-[#5B9A68]/20"
+    : "divide-[#B84A46]/20";
+  const accentText = isPositive
+    ? "text-[#3f754a] dark:text-[#7db989]"
+    : "text-[#913330] dark:text-[#de827f]";
+  const countBadgeClasses = isPositive
+    ? "border-[#5B9A68]/35 bg-[#5B9A68]/12 text-[#3f754a] dark:text-[#7db989]"
+    : "border-[#B84A46]/35 bg-[#B84A46]/12 text-[#913330] dark:text-[#de827f]";
+  const Icon = isPositive ? CheckCircle2 : AlertTriangle;
+
+  return (
+    <section className={`flex flex-col rounded-lg border p-5 ${cardClasses}`}>
+      <div
+        className={`flex items-center justify-between gap-2 border-b pb-3 ${headerDivider}`}
+      >
+        <div className={`flex items-center gap-2 text-sm font-semibold ${accentText}`}>
+          <Icon className="h-4 w-4 shrink-0" strokeWidth={1.7} />
+          <h3>{title}</h3>
+        </div>
+        <span
+          className={`inline-flex items-center justify-center rounded border px-1.5 py-0.5 font-mono text-xs font-medium leading-none tabular-nums ${countBadgeClasses}`}
+        >
+          {formatInt(items.length)}
+        </span>
+      </div>
+
+      {items.length === 0 ? (
+        emptyNote ? (
+          <p className="pt-3 text-xs text-[var(--text-secondary)]">
+            {emptyNote}
+          </p>
+        ) : null
+      ) : (
+        <div dir={dir} className={`divide-y ${listDivider}`}>
+          {items.map((item, idx) => (
+            <div
+              key={idx}
+              className="space-y-1.5 py-3 text-start first:pt-2.5 last:pb-0.5"
+            >
+              {item.heading && (
+                <h4 className="text-[13.5px] font-semibold leading-snug text-[var(--text-primary)]">
+                  <BidiProse text={item.heading} dir={dir} />
+                </h4>
+              )}
+              {item.body && (
+                <p
+                  className={`text-xs leading-relaxed sm:text-[13px] ${
+                    item.heading
+                      ? "text-[var(--text-secondary)]"
+                      : "text-[var(--text-primary)]"
+                  }`}
+                >
+                  <BidiProse text={item.body} dir={dir} />
+                </p>
+              )}
+              {item.films.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  {item.films.map((film, fIdx) => (
+                    <span
+                      key={`${film.title}-${fIdx}`}
+                      className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--bg-surface)] px-2 py-0.5 text-xs leading-tight text-[var(--text-primary)]"
+                    >
+                      <Ltr className="truncate">{film.title}</Ltr>
+                      {film.rating !== null && (
+                        <span
+                          className={`shrink-0 rounded border px-1 py-px text-[11px] font-medium leading-none ${getRatingBadgeClasses(
+                            getRatingSemanticTone(film.rating)
+                          )}`}
+                        >
+                          <Ltr className="font-mono tabular-nums">
+                            ★ {formatRating(film.rating)}
+                          </Ltr>
+                        </span>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
