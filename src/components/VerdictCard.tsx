@@ -536,9 +536,12 @@ function VerdictPointsCard({
   dir: "rtl" | "ltr";
 }) {
   const isPositive = kind === "positive";
-  const cardClasses = isPositive
-    ? "border-[#5B9A68]/30 bg-gradient-to-b from-[#5B9A68]/[0.06] via-[#5B9A68]/[0.03] to-[var(--bg-surface)] dark:border-[#5B9A68]/35 dark:from-[#5B9A68]/[0.11] dark:via-[#5B9A68]/[0.055] dark:to-[#151513]"
-    : "border-[#B84A46]/30 bg-gradient-to-b from-[#B84A46]/[0.06] via-[#B84A46]/[0.03] to-[var(--bg-surface)] dark:border-[#B84A46]/35 dark:from-[#B84A46]/[0.11] dark:via-[#B84A46]/[0.055] dark:to-[#151513]";
+  const borderClasses = isPositive
+    ? "border-[#5B9A68]/30 dark:border-[#5B9A68]/35"
+    : "border-[#B84A46]/30 dark:border-[#B84A46]/35";
+  const overlayClasses = isPositive
+    ? "bg-gradient-to-b from-[#5B9A68]/[0.08] via-[#5B9A68]/[0.03] to-transparent dark:from-[#5B9A68]/[0.13] dark:via-[#5B9A68]/[0.05] dark:to-transparent"
+    : "bg-gradient-to-b from-[#B84A46]/[0.08] via-[#B84A46]/[0.03] to-transparent dark:from-[#B84A46]/[0.13] dark:via-[#B84A46]/[0.05] dark:to-transparent";
   const headerDivider = isPositive
     ? "border-[#5B9A68]/20"
     : "border-[#B84A46]/20";
@@ -546,85 +549,93 @@ function VerdictPointsCard({
     ? "divide-[#5B9A68]/20"
     : "divide-[#B84A46]/20";
   const accentText = isPositive
-    ? "text-[#3f754a] dark:text-[#7db989]"
-    : "text-[#913330] dark:text-[#de827f]";
+    ? "text-[#366b41] dark:text-[#86c993]"
+    : "text-[#8c2d2a] dark:text-[#f09a97]";
   const countBadgeClasses = isPositive
-    ? "border-[#5B9A68]/35 bg-[#5B9A68]/12 text-[#3f754a] dark:text-[#7db989]"
-    : "border-[#B84A46]/35 bg-[#B84A46]/12 text-[#913330] dark:text-[#de827f]";
+    ? "border-[#5B9A68]/35 bg-[#5B9A68]/12 text-[#366b41] dark:text-[#86c993]"
+    : "border-[#B84A46]/35 bg-[#B84A46]/12 text-[#8c2d2a] dark:text-[#f09a97]";
   const Icon = isPositive ? CheckCircle2 : AlertTriangle;
 
   return (
-    <section className={`flex flex-col rounded-lg border p-5 ${cardClasses}`}>
+    <section
+      className={`relative flex flex-col overflow-hidden rounded-lg border bg-[var(--bg-surface)] p-5 ${borderClasses}`}
+    >
       <div
-        className={`flex items-center justify-between gap-2 border-b pb-3 ${headerDivider}`}
-      >
-        <div className={`flex items-center gap-2 text-sm font-semibold ${accentText}`}>
-          <Icon className="h-4 w-4 shrink-0" strokeWidth={1.7} />
-          <h3>{title}</h3>
-        </div>
-        <span
-          className={`inline-flex items-center justify-center rounded border px-1.5 py-0.5 font-mono text-xs font-medium leading-none tabular-nums ${countBadgeClasses}`}
+        className={`pointer-events-none absolute inset-x-0 top-0 h-36 ${overlayClasses}`}
+        aria-hidden="true"
+      />
+      <div className="relative z-10 flex flex-col">
+        <div
+          className={`flex items-center justify-between gap-2 border-b pb-3 ${headerDivider}`}
         >
-          {formatInt(items.length)}
-        </span>
-      </div>
-
-      {items.length === 0 ? (
-        emptyNote ? (
-          <p className="pt-3 text-xs text-[var(--text-secondary)]">
-            {emptyNote}
-          </p>
-        ) : null
-      ) : (
-        <div dir={dir} className={`divide-y ${listDivider}`}>
-          {items.map((item, idx) => (
-            <div
-              key={idx}
-              className="space-y-1.5 py-3 text-start first:pt-2.5 last:pb-0.5"
-            >
-              {item.heading && (
-                <h4 className="text-[13.5px] font-semibold leading-snug text-[var(--text-primary)]">
-                  <BidiProse text={item.heading} dir={dir} />
-                </h4>
-              )}
-              {item.body && (
-                <p
-                  className={`text-xs leading-relaxed sm:text-[13px] ${
-                    item.heading
-                      ? "text-[var(--text-secondary)]"
-                      : "text-[var(--text-primary)]"
-                  }`}
-                >
-                  <BidiProse text={item.body} dir={dir} />
-                </p>
-              )}
-              {item.films.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                  {item.films.map((film, fIdx) => (
-                    <span
-                      key={`${film.title}-${fIdx}`}
-                      className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--bg-surface)] px-2 py-0.5 text-xs leading-tight text-[var(--text-primary)]"
-                    >
-                      <Ltr className="truncate">{film.title}</Ltr>
-                      {film.rating !== null && (
-                        <span
-                          className={`shrink-0 rounded border px-1 py-px text-[11px] font-medium leading-none ${getRatingBadgeClasses(
-                            getRatingSemanticTone(film.rating)
-                          )}`}
-                        >
-                          <Ltr className="font-mono tabular-nums">
-                            ★ {formatRating(film.rating)}
-                          </Ltr>
-                        </span>
-                      )}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-          ))}
+          <div className={`flex items-center gap-2 text-sm font-semibold ${accentText}`}>
+            <Icon className="h-4 w-4 shrink-0" strokeWidth={1.7} />
+            <h3>{title}</h3>
+          </div>
+          <span
+            className={`inline-flex items-center justify-center rounded border px-1.5 py-0.5 font-mono text-xs font-medium leading-none tabular-nums ${countBadgeClasses}`}
+          >
+            {formatInt(items.length)}
+          </span>
         </div>
-      )}
+
+        {items.length === 0 ? (
+          emptyNote ? (
+            <p className="pt-3 text-xs text-[var(--text-secondary)]">
+              {emptyNote}
+            </p>
+          ) : null
+        ) : (
+          <div dir={dir} className={`divide-y ${listDivider}`}>
+            {items.map((item, idx) => (
+              <div
+                key={idx}
+                className="space-y-1.5 py-3 text-start first:pt-2.5 last:pb-0.5"
+              >
+                {item.heading && (
+                  <h4 className="text-[13.5px] font-semibold leading-snug text-[var(--text-primary)]">
+                    <BidiProse text={item.heading} dir={dir} />
+                  </h4>
+                )}
+                {item.body && (
+                  <p
+                    className={`text-xs leading-relaxed sm:text-[13px] ${
+                      item.heading
+                        ? "text-[var(--text-primary)]/85"
+                        : "text-[var(--text-primary)]"
+                    }`}
+                  >
+                    <BidiProse text={item.body} dir={dir} />
+                  </p>
+                )}
+                {item.films.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    {item.films.map((film, fIdx) => (
+                      <span
+                        key={`${film.title}-${fIdx}`}
+                        className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--bg-surface)] px-2 py-0.5 text-xs leading-tight text-[var(--text-primary)]"
+                      >
+                        <Ltr className="truncate">{film.title}</Ltr>
+                        {film.rating !== null && (
+                          <span
+                            className={`shrink-0 rounded border px-1 py-px text-[11px] font-medium leading-none ${getRatingBadgeClasses(
+                              getRatingSemanticTone(film.rating)
+                            )}`}
+                          >
+                            <Ltr className="font-mono tabular-nums">
+                              ★ {formatRating(film.rating)}
+                            </Ltr>
+                          </span>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </section>
   );
 }
