@@ -879,7 +879,7 @@ export function AppShell() {
         )}
       </main>
 
-      <Footer dict={dict} />
+      <Footer dict={dict} dir={lang === "ar" ? "rtl" : "ltr"} />
     </div>
   );
 }

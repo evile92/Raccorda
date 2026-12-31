@@ -525,7 +525,7 @@ const ar: Dictionary = {
   switchToLight: "التبديل إلى الوضع الفاتح",
   switchToDark: "التبديل إلى الوضع الداكن",
   privacyBadge: "تتم معالجة الملف محلياً بالكامل داخل متصفحك — لا يتم رفع ملف ZIP إلى أي خادم.",
-  tmdbAttribution: "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+  tmdbAttribution: "يستخدم هذا المنتج واجهة TMDB API، ولكنه غير معتمد أو مصدّق عليه من قِبل TMDB.",
   footer: {
     developedBy: "تطوير",
     toolsHeading: "أدوات سينمائية مفيدة",

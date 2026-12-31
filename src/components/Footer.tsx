@@ -1,12 +1,13 @@
 "use client";
 
 import { ArrowUpRight } from "lucide-react";
-import { Ltr } from "@/components/BidiText";
+import { BidiProse, Ltr } from "@/components/BidiText";
 import { RaccordaMark } from "@/components/RaccordaMark";
 import type { Dictionary } from "@/i18n/dictionary";
 
 interface FooterProps {
   dict: Dictionary;
+  dir: "rtl" | "ltr";
 }
 
 const STELLARLABS_URL = "https://stellarlabs.pages.dev";
@@ -14,7 +15,7 @@ const GITHUB_URL = "https://github.com/evile92";
 const SUBTITLE_STUDIO_URL = "https://subtitle-studio-xi.vercel.app";
 const CINEHARVEST_URL = "https://cineharvest.streamlit.app";
 
-export function Footer({ dict }: FooterProps) {
+export function Footer({ dict, dir }: FooterProps) {
   return (
     <footer className="relative z-10 mt-auto border-t border-[var(--border)]/60 bg-gradient-to-b from-transparent to-[var(--bg-canvas)]/80">
       <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 py-8 sm:px-6 lg:grid-cols-[1fr_1.35fr] lg:items-start">
@@ -121,10 +122,10 @@ export function Footer({ dict }: FooterProps) {
 
       {/* Bottom Attribution Bar */}
       <div className="border-t border-[var(--border)]/60">
-        <div className="mx-auto flex max-w-6xl items-center justify-center px-4 py-3.5 sm:justify-between sm:px-6">
-          <Ltr className="text-center text-[11px] text-[var(--text-secondary)] sm:text-start">
-            {dict.tmdbAttribution}
-          </Ltr>
+        <div className="mx-auto flex max-w-6xl items-center justify-start px-4 py-3.5 sm:px-6">
+          <p className="text-start text-[11px] text-[var(--text-secondary)]">
+            <BidiProse text={dict.tmdbAttribution} dir={dir} />
+          </p>
         </div>
       </div>
     </footer>
